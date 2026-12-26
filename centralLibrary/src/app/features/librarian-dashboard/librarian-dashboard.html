@@ -28,7 +28,6 @@
     <header class="topbar">
       <div>
         <h2>{{ activePage }}</h2>
-       
       </div>
       <div class="admin-badge">👨‍💼 {{ librarianName }}</div>
     </header>
@@ -48,7 +47,6 @@
         <div>
           <span class="eyebrow">LIBRARIAN PANEL</span>
           <h2>Welcome Back, {{ librarianName }}!</h2>
-         
         </div>
         <span class="welcome-icon">📚</span>
       </div>
@@ -74,7 +72,6 @@
           <span class="card-arrow">→</span>
         </button>
 
-        <!-- DISPLAY ONLY: NO CLICK OR NAVIGATION -->
         <div class="dashboard-card total-book-card">
           <span class="dashboard-card-icon">📖</span>
           <span class="dashboard-card-content">
@@ -225,17 +222,23 @@
           <h2>Manage Books</h2>
           <p>Add, update, delete and import books.</p>
         </div>
-        <button class="secondary-btn" (click)="backToDashboard()">← Back to Dashboard</button>
+        <button class="secondary-btn" (click)="backToDashboard()">
+          ← Back to Dashboard
+        </button>
       </div>
 
       <div class="management-actions">
-        <button class="primary-btn" (click)="openAddBook()">+ Add Book</button>
+        <button class="primary-btn" (click)="openAddBook()">
+          + Add Book
+        </button>
 
         <label class="upload-btn">
           {{ importing ? 'Importing...' : '⬆ Upload Book Excel Sheet' }}
+
           <input
+            #bookExcelInput
             type="file"
-            accept=".xlsx"
+            accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
             hidden
             [disabled]="importing"
             (change)="importBooksExcel($event)">
@@ -243,9 +246,15 @@
       </div>
 
       <p class="excel-help">
-        Excel columns: <b>Title, Author, Category, ISBN, Total Copies, Available Copies</b>.
-        Required: Title, Author and Total Copies. Existing ISBN records are updated.
+        Excel columns:
+        <b>Title, Author, Category, ISBN, Total Copies, Available Copies</b>.
+        Required columns: Title, Author, Category, ISBN and Total Copies.
+        Existing ISBN records are updated.
       </p>
+
+      <div *ngIf="importing" class="excel-help">
+        Please wait. Your Excel file is being processed.
+      </div>
 
       <div *ngIf="showBookForm" class="form-panel">
         <h3>{{ editingBookId ? 'Update Book Details' : 'Add New Book' }}</h3>
@@ -254,18 +263,23 @@
           <label>Book Title
             <input [(ngModel)]="newBook.title" placeholder="Book title">
           </label>
+
           <label>Author
             <input [(ngModel)]="newBook.author" placeholder="Author name">
           </label>
+
           <label>Category
             <input [(ngModel)]="newBook.category" placeholder="Category">
           </label>
+
           <label>ISBN
-            <input [(ngModel)]="newBook.isbn" placeholder="ISBN (optional)">
+            <input [(ngModel)]="newBook.isbn" placeholder="ISBN">
           </label>
+
           <label>Total Copies
             <input type="number" min="1" [(ngModel)]="newBook.totalCopies">
           </label>
+
           <label>Available Copies
             <input type="number" min="0" [(ngModel)]="newBook.availableCopies">
           </label>
@@ -284,8 +298,13 @@
         <table>
           <thead>
             <tr>
-              <th>Book</th><th>Author</th><th>Category</th>
-              <th>ISBN</th><th>Total</th><th>Available</th><th>Actions</th>
+              <th>Book</th>
+              <th>Author</th>
+              <th>Category</th>
+              <th>ISBN</th>
+              <th>Total</th>
+              <th>Available</th>
+              <th>Actions</th>
             </tr>
           </thead>
           <tbody>
@@ -316,17 +335,23 @@
           <h2>Manage Students</h2>
           <p>Add, update, delete and import student data.</p>
         </div>
-        <button class="secondary-btn" (click)="backToDashboard()">← Back to Dashboard</button>
+        <button class="secondary-btn" (click)="backToDashboard()">
+          ← Back to Dashboard
+        </button>
       </div>
 
       <div class="management-actions">
-        <button class="primary-btn" (click)="openAddStudent()">+ Add Student</button>
+        <button class="primary-btn" (click)="openAddStudent()">
+          + Add Student
+        </button>
 
         <label class="upload-btn">
           {{ importing ? 'Importing...' : '⬆ Upload Student Excel Sheet' }}
+
           <input
+            #studentExcelInput
             type="file"
-            accept=".xlsx"
+            accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
             hidden
             [disabled]="importing"
             (change)="importStudentsExcel($event)">
@@ -334,8 +359,10 @@
       </div>
 
       <p class="excel-help">
-        Excel columns: <b>Student Name, Mobile Number, Email, Department, Class</b>.
-        Student Name and Mobile Number are required. Existing mobile numbers are updated.
+        Excel columns:
+        <b>Student Name, Mobile Number, Email, Department, Class</b>.
+        Student Name and Mobile Number are required.
+        Existing mobile numbers are updated.
       </p>
 
       <div *ngIf="showStudentForm" class="form-panel">
@@ -345,16 +372,20 @@
           <label>Student Name
             <input [(ngModel)]="newStudent.studentName" placeholder="Student name">
           </label>
+
           <label>Mobile Number
             <input maxlength="10" [(ngModel)]="newStudent.mobileNumber"
               placeholder="10-digit mobile number">
           </label>
+
           <label>Email
             <input type="email" [(ngModel)]="newStudent.email" placeholder="Email">
           </label>
+
           <label>Department
             <input [(ngModel)]="newStudent.department" placeholder="Department">
           </label>
+
           <label>Class
             <input [(ngModel)]="newStudent.studentClass" placeholder="Class">
           </label>
@@ -373,8 +404,12 @@
         <table>
           <thead>
             <tr>
-              <th>Student Name</th><th>Mobile</th><th>Email</th>
-              <th>Department</th><th>Class</th><th>Actions</th>
+              <th>Student Name</th>
+              <th>Mobile</th>
+              <th>Email</th>
+              <th>Department</th>
+              <th>Class</th>
+              <th>Actions</th>
             </tr>
           </thead>
           <tbody>
@@ -414,8 +449,12 @@
         <table>
           <thead>
             <tr>
-              <th>Student</th><th>Mobile</th><th>Book</th>
-              <th>Request Date</th><th>Status</th><th>Action</th>
+              <th>Student</th>
+              <th>Mobile</th>
+              <th>Book</th>
+              <th>Request Date</th>
+              <th>Status</th>
+              <th>Action</th>
             </tr>
           </thead>
           <tbody>
@@ -424,11 +463,19 @@
               <td>{{ item.mobileNumber }}</td>
               <td>{{ item.bookTitle }}</td>
               <td>{{ item.requestDate }}</td>
-              <td><span class="status" [ngClass]="item.status.toLowerCase()">{{ item.status }}</span></td>
+              <td>
+                <span class="status" [ngClass]="item.status.toLowerCase()">
+                  {{ item.status }}
+                </span>
+              </td>
               <td>
                 <ng-container *ngIf="item.status === 'Pending'; else processed">
-                  <button class="approve-btn" (click)="approveRequest(item.id)">Approve & Issue</button>
-                  <button class="danger-btn" (click)="rejectRequest(item.id)">Reject</button>
+                  <button class="approve-btn" (click)="approveRequest(item.id)">
+                    Approve & Issue
+                  </button>
+                  <button class="danger-btn" (click)="rejectRequest(item.id)">
+                    Reject
+                  </button>
                 </ng-container>
                 <ng-template #processed>-</ng-template>
               </td>
@@ -458,8 +505,12 @@
         <table>
           <thead>
             <tr>
-              <th>Student</th><th>Mobile</th><th>Book</th>
-              <th>Issue Date</th><th>Return Date</th><th>Status</th>
+              <th>Student</th>
+              <th>Mobile</th>
+              <th>Book</th>
+              <th>Issue Date</th>
+              <th>Return Date</th>
+              <th>Status</th>
             </tr>
           </thead>
           <tbody>
@@ -497,8 +548,12 @@
         <table>
           <thead>
             <tr>
-              <th>Student</th><th>Mobile</th><th>Book</th>
-              <th>Issue Date</th><th>Due Date</th><th>Action</th>
+              <th>Student</th>
+              <th>Mobile</th>
+              <th>Book</th>
+              <th>Issue Date</th>
+              <th>Due Date</th>
+              <th>Action</th>
             </tr>
           </thead>
           <tbody>
@@ -536,8 +591,12 @@
         <table>
           <thead>
             <tr>
-              <th>Student</th><th>Mobile</th><th>Book</th>
-              <th>Issue Date</th><th>Due Date</th><th>Days Overdue</th>
+              <th>Student</th>
+              <th>Mobile</th>
+              <th>Book</th>
+              <th>Issue Date</th>
+              <th>Due Date</th>
+              <th>Days Overdue</th>
             </tr>
           </thead>
           <tbody>
@@ -571,8 +630,12 @@
         <table>
           <thead>
             <tr>
-              <th>Student</th><th>Mobile</th><th>Book</th>
-              <th>Issue Date</th><th>Return Date</th><th>Status</th>
+              <th>Student</th>
+              <th>Mobile</th>
+              <th>Book</th>
+              <th>Issue Date</th>
+              <th>Return Date</th>
+              <th>Status</th>
             </tr>
           </thead>
           <tbody>
