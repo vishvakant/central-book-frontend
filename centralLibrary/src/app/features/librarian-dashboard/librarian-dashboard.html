@@ -1,5 +1,6 @@
 
 <div class="dashboard-layout">
+  <!-- SIDEBAR -->
   <aside class="sidebar">
     <div class="sidebar-brand">
       <h2>JSPM</h2>
@@ -24,73 +25,122 @@
     <button class="logout" (click)="logout()">↪ Logout</button>
   </aside>
 
+  <!-- MAIN CONTENT -->
   <main class="dashboard-main">
+
+    <!-- TOPBAR -->
     <header class="topbar">
       <div>
         <h2>{{ activePage }}</h2>
       </div>
-      <div class="admin-badge">👨‍💼 {{ librarianName }}</div>
+
+      <div class="admin-badge">
+        👨‍💼 {{ librarianName }}
+      </div>
     </header>
 
+    <!-- ALERT MESSAGE -->
     <div
       *ngIf="message"
       class="alert"
       [class.success]="messageType === 'success'"
       [class.error]="messageType === 'error'">
+
       <span>{{ message }}</span>
-      <button type="button" (click)="message = ''">×</button>
+
+      <button type="button" (click)="message = ''">
+        ×
+      </button>
     </div>
 
+    <!-- ====================================== -->
     <!-- DASHBOARD HOME -->
+    <!-- ====================================== -->
+
     <section *ngIf="activePage === 'Dashboard'">
+
+      <!-- WELCOME BANNER -->
       <div class="welcome-banner">
         <div>
           <span class="eyebrow">LIBRARIAN PANEL</span>
           <h2>Welcome Back, {{ librarianName }}!</h2>
         </div>
+
         <span class="welcome-icon">📚</span>
       </div>
 
+      <!-- DASHBOARD CARDS -->
       <div class="dashboard-cards">
-        <button class="dashboard-card" (click)="selectPage('Manage Books')">
+
+        <button
+          class="dashboard-card"
+          (click)="selectPage('Manage Books')">
+
           <span class="dashboard-card-icon">📚</span>
+
           <span class="dashboard-card-content">
             <strong>Manage Book</strong>
             <small>Add, update and manage books</small>
-            <span class="count-badge">{{ totalBookTitles }} Book Titles</span>
+
+            <span class="count-badge">
+              {{ totalBookTitles }} Book Titles
+            </span>
           </span>
+
           <span class="card-arrow">→</span>
         </button>
 
-        <button class="dashboard-card" (click)="selectPage('Manage Students')">
+        <button
+          class="dashboard-card"
+          (click)="selectPage('Manage Students')">
+
           <span class="dashboard-card-icon">🎓</span>
+
           <span class="dashboard-card-content">
             <strong>Manage Student</strong>
             <small>Manage registered students</small>
-            <span class="count-badge">{{ students.length }} Students</span>
+
+            <span class="count-badge">
+              {{ students.length }} Students
+            </span>
           </span>
+
           <span class="card-arrow">→</span>
         </button>
 
         <div class="dashboard-card total-book-card">
+
           <span class="dashboard-card-icon">📖</span>
+
           <span class="dashboard-card-content">
             <strong>Total Book</strong>
             <small>Total book records added</small>
-            <span class="count-badge">{{ totalBookTitles }} Books Added</span>
-            <span class="count-badge">{{ totalAvailableCopies }} Available Copies</span>
+
+            <span class="count-badge">
+              {{ totalBookTitles }} Books Added
+            </span>
+
+            <span class="count-badge">
+              {{ totalAvailableCopies }} Available Copies
+            </span>
           </span>
         </div>
+
       </div>
 
+      <!-- STUDENT BOOK REQUESTS -->
       <section class="content-card request-dashboard">
+
         <div class="section-heading">
           <div>
             <span class="eyebrow">REQUEST MANAGEMENT</span>
             <h2>Student Book Request</h2>
             <p>Review and manage student book requests.</p>
           </div>
-          <button class="primary-btn" (click)="selectPage('Book Requests')">
+
+          <button
+            class="primary-btn"
+            (click)="selectPage('Book Requests')">
             View All →
           </button>
         </div>
@@ -107,17 +157,23 @@
                 <th>Action</th>
               </tr>
             </thead>
+
             <tbody>
               <tr *ngFor="let item of requests.slice(0, 5)">
+
                 <td>{{ item.studentName }}</td>
                 <td>{{ item.mobileNumber }}</td>
                 <td>{{ item.bookTitle }}</td>
                 <td>{{ item.requestDate }}</td>
+
                 <td>
-                  <span class="status" [ngClass]="item.status.toLowerCase()">
+                  <span
+                    class="status"
+                    [ngClass]="item.status.toLowerCase()">
                     {{ item.status }}
                   </span>
                 </td>
+
                 <td>
                   <button
                     *ngIf="item.status === 'Pending'"
@@ -125,9 +181,14 @@
                     (click)="approveRequest(item.id)">
                     Approve
                   </button>
-                  <span *ngIf="item.status !== 'Pending'">-</span>
+
+                  <span *ngIf="item.status !== 'Pending'">
+                    -
+                  </span>
                 </td>
+
               </tr>
+
               <tr *ngIf="requests.length === 0">
                 <td colspan="6" class="empty">
                   No student book requests available.
@@ -136,53 +197,86 @@
             </tbody>
           </table>
         </div>
+
       </section>
 
+      <!-- SUMMARY CARDS -->
       <div class="summary-grid">
-        <button class="summary-card" (click)="selectPage('Issue Books')">
+
+        <button
+          class="summary-card"
+          (click)="selectPage('Issue Books')">
+
           <span class="summary-heading">
             <span class="summary-icon">📤</span>
+
             <span>
               <strong>Issue Book</strong>
               <small>Issued book details</small>
             </span>
           </span>
-          <strong class="summary-number">{{ totalIssuedBooks }}</strong>
+
+          <strong class="summary-number">
+            {{ totalIssuedBooks }}
+          </strong>
+
           <small>Currently Issued</small>
         </button>
 
-        <button class="summary-card" (click)="selectPage('Return Books')">
+        <button
+          class="summary-card"
+          (click)="selectPage('Return Books')">
+
           <span class="summary-heading">
             <span class="summary-icon blue">📥</span>
+
             <span>
               <strong>Return Book</strong>
               <small>Pending return requests</small>
             </span>
           </span>
-          <strong class="summary-number">{{ returnRequests.length }}</strong>
+
+          <strong class="summary-number">
+            {{ returnRequests.length }}
+          </strong>
+
           <small>Pending Returns</small>
         </button>
 
-        <button class="summary-card" (click)="selectPage('Overdue Books')">
+        <button
+          class="summary-card"
+          (click)="selectPage('Overdue Books')">
+
           <span class="summary-heading">
             <span class="summary-icon warning">⚠️</span>
+
             <span>
               <strong>Overdue Book</strong>
               <small>Books past their due date</small>
             </span>
           </span>
-          <strong class="summary-number overdue-number">{{ overdueBooks.length }}</strong>
+
+          <strong class="summary-number overdue-number">
+            {{ overdueBooks.length }}
+          </strong>
+
           <small>Overdue Books</small>
         </button>
+
       </div>
 
+      <!-- RETURN REMINDERS -->
       <section class="content-card">
+
         <div class="section-heading">
           <div>
             <h2>Return Reminders</h2>
             <p>Books due within the next 10 days.</p>
           </div>
-          <span class="count-badge">{{ dueSoonCount }} Due Soon</span>
+
+          <span class="count-badge">
+            {{ dueSoonCount }} Due Soon
+          </span>
         </div>
 
         <div class="table-wrapper">
@@ -196,6 +290,7 @@
                 <th>Days Left</th>
               </tr>
             </thead>
+
             <tbody>
               <tr *ngFor="let item of dueSoonBooks">
                 <td>{{ item.studentName }}</td>
@@ -204,6 +299,7 @@
                 <td>{{ item.returnDate }}</td>
                 <td>{{ daysLeft(item.returnDate) }} days</td>
               </tr>
+
               <tr *ngIf="dueSoonBooks.length === 0">
                 <td colspan="5" class="empty">
                   No books due within 10 days.
@@ -212,23 +308,38 @@
             </tbody>
           </table>
         </div>
+
       </section>
+
     </section>
 
+    <!-- ====================================== -->
     <!-- MANAGE BOOKS -->
-    <section *ngIf="activePage === 'Manage Books'" class="content-card">
+    <!-- ====================================== -->
+
+    <section
+      *ngIf="activePage === 'Manage Books'"
+      class="content-card">
+
       <div class="section-heading">
         <div>
           <h2>Manage Books</h2>
           <p>Add, update, delete and import books.</p>
         </div>
-        <button class="secondary-btn" (click)="backToDashboard()">
+
+        <button
+          class="secondary-btn"
+          (click)="backToDashboard()">
           ← Back to Dashboard
         </button>
       </div>
 
+      <!-- BOOK ACTIONS -->
       <div class="management-actions">
-        <button class="primary-btn" (click)="openAddBook()">
+
+        <button
+          class="primary-btn"
+          (click)="openAddBook()">
           + Add Book
         </button>
 
@@ -243,12 +354,18 @@
             [disabled]="importing"
             (change)="importBooksExcel($event)">
         </label>
+
       </div>
 
       <p class="excel-help">
-        Excel columns:
-        <b>Title, Author, Category, ISBN, Total Copies, Available Copies</b>.
-        Required columns: Title, Author, Category, ISBN and Total Copies.
+        <b>Required column:</b> Title.
+
+        <b>Optional columns:</b>
+        Author, Category, ISBN, Total Copies, Available Copies.
+
+        Missing copies default to 0 for Total Copies and
+        Total Copies for Available Copies.
+
         Existing ISBN records are updated.
       </p>
 
@@ -256,44 +373,165 @@
         Please wait. Your Excel file is being processed.
       </div>
 
-      <div *ngIf="showBookForm" class="form-panel">
-        <h3>{{ editingBookId ? 'Update Book Details' : 'Add New Book' }}</h3>
+      <!-- BOOK IMPORT REPORT -->
+      <div
+        *ngIf="importReport as report"
+        class="content-card import-report">
 
-        <div class="form-grid">
-          <label>Book Title
-            <input [(ngModel)]="newBook.title" placeholder="Book title">
-          </label>
+        <div class="section-heading">
+          <div>
+            <h2>Excel Import Report</h2>
+            <p>Summary of the latest book import.</p>
+          </div>
 
-          <label>Author
-            <input [(ngModel)]="newBook.author" placeholder="Author name">
-          </label>
-
-          <label>Category
-            <input [(ngModel)]="newBook.category" placeholder="Category">
-          </label>
-
-          <label>ISBN
-            <input [(ngModel)]="newBook.isbn" placeholder="ISBN">
-          </label>
-
-          <label>Total Copies
-            <input type="number" min="1" [(ngModel)]="newBook.totalCopies">
-          </label>
-
-          <label>Available Copies
-            <input type="number" min="0" [(ngModel)]="newBook.availableCopies">
-          </label>
+          <button
+            type="button"
+            class="secondary-btn"
+            (click)="importReport = null">
+            Close Report
+          </button>
         </div>
 
-        <button class="primary-btn" (click)="saveBook()">Save Book</button>
-        <button class="secondary-btn" (click)="showBookForm = false">Cancel</button>
+        <div class="stats-grid">
+
+          <div class="stat-card">
+            <p>Total Rows</p>
+            <h2>{{ report.total }}</h2>
+          </div>
+
+          <div class="stat-card">
+            <p>Added</p>
+            <h2>{{ report.added }}</h2>
+          </div>
+
+          <div class="stat-card">
+            <p>Updated</p>
+            <h2>{{ report.updated }}</h2>
+          </div>
+
+          <div class="stat-card">
+            <p>Skipped</p>
+            <h2>{{ report.skipped }}</h2>
+          </div>
+
+          <div class="stat-card">
+            <p>Failed</p>
+            <h2>{{ report.failed }}</h2>
+          </div>
+
+        </div>
+
+        <div *ngIf="report.errors.length > 0">
+
+          <h3>Skipped / Failed Row Details</h3>
+
+          <div class="table-wrapper">
+            <table>
+              <thead>
+                <tr>
+                  <th>Excel Row</th>
+                  <th>Book Title</th>
+                  <th>Reason</th>
+                </tr>
+              </thead>
+
+              <tbody>
+                <tr *ngFor="let item of report.errors">
+                  <td>{{ item.row }}</td>
+                  <td>{{ item.title }}</td>
+                  <td>{{ item.reason }}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+        </div>
+
+        <p
+          *ngIf="report.errors.length === 0"
+          class="empty">
+          All book rows were imported successfully.
+          No skipped or failed rows.
+        </p>
+
       </div>
 
+      <!-- ADD / UPDATE BOOK FORM -->
+      <div *ngIf="showBookForm" class="form-panel">
+
+        <h3>
+          {{ editingBookId ? 'Update Book Details' : 'Add New Book' }}
+        </h3>
+
+        <div class="form-grid">
+
+          <label>
+            Book Title
+            <input
+              [(ngModel)]="newBook.title"
+              placeholder="Book title">
+          </label>
+
+          <label>
+            Author
+            <input
+              [(ngModel)]="newBook.author"
+              placeholder="Author name">
+          </label>
+
+          <label>
+            Category
+            <input
+              [(ngModel)]="newBook.category"
+              placeholder="Category">
+          </label>
+
+          <label>
+            ISBN
+            <input
+              [(ngModel)]="newBook.isbn"
+              placeholder="ISBN">
+          </label>
+
+          <label>
+            Total Copies
+            <input
+              type="number"
+              min="1"
+              [(ngModel)]="newBook.totalCopies">
+          </label>
+
+          <label>
+            Available Copies
+            <input
+              type="number"
+              min="0"
+              [(ngModel)]="newBook.availableCopies">
+          </label>
+
+        </div>
+
+        <button
+          class="primary-btn"
+          (click)="saveBook()">
+          Save Book
+        </button>
+
+        <button
+          class="secondary-btn"
+          (click)="showBookForm = false">
+          Cancel
+        </button>
+
+      </div>
+
+      <!-- BOOK SEARCH -->
       <input
         class="search-input"
         [(ngModel)]="searchText"
         placeholder="Search title, author, category or ISBN...">
 
+      <!-- BOOK TABLE -->
       <div class="table-wrapper">
         <table>
           <thead>
@@ -307,41 +545,71 @@
               <th>Actions</th>
             </tr>
           </thead>
+
           <tbody>
             <tr *ngFor="let book of filteredBooks">
+
               <td>{{ book.cover }} {{ book.title }}</td>
-              <td>{{ book.author }}</td>
-              <td>{{ book.category }}</td>
+              <td>{{ book.author || '-' }}</td>
+              <td>{{ book.category || '-' }}</td>
               <td>{{ book.isbn || '-' }}</td>
               <td>{{ book.totalCopies }}</td>
               <td>{{ book.availableCopies }}</td>
+
               <td>
-                <button class="small-btn" (click)="editBook(book)">Edit</button>
-                <button class="danger-btn" (click)="deleteBook(book.id)">Delete</button>
+                <button
+                  class="small-btn"
+                  (click)="editBook(book)">
+                  Edit
+                </button>
+
+                <button
+                  class="danger-btn"
+                  (click)="deleteBook(book.id)">
+                  Delete
+                </button>
               </td>
+
             </tr>
+
             <tr *ngIf="filteredBooks.length === 0">
-              <td colspan="7" class="empty">No books found.</td>
+              <td colspan="7" class="empty">
+                No books found.
+              </td>
             </tr>
           </tbody>
         </table>
       </div>
+
     </section>
 
+    <!-- ====================================== -->
     <!-- MANAGE STUDENTS -->
-    <section *ngIf="activePage === 'Manage Students'" class="content-card">
+    <!-- ====================================== -->
+
+    <section
+      *ngIf="activePage === 'Manage Students'"
+      class="content-card">
+
       <div class="section-heading">
         <div>
           <h2>Manage Students</h2>
           <p>Add, update, delete and import student data.</p>
         </div>
-        <button class="secondary-btn" (click)="backToDashboard()">
+
+        <button
+          class="secondary-btn"
+          (click)="backToDashboard()">
           ← Back to Dashboard
         </button>
       </div>
 
+      <!-- STUDENT ACTIONS -->
       <div class="management-actions">
-        <button class="primary-btn" (click)="openAddStudent()">
+
+        <button
+          class="primary-btn"
+          (click)="openAddStudent()">
           + Add Student
         </button>
 
@@ -356,50 +624,86 @@
             [disabled]="importing"
             (change)="importStudentsExcel($event)">
         </label>
+
       </div>
 
       <p class="excel-help">
         Excel columns:
         <b>Student Name, Mobile Number, Email, Department, Class</b>.
+
         Student Name and Mobile Number are required.
         Existing mobile numbers are updated.
       </p>
 
+      <!-- ADD / UPDATE STUDENT FORM -->
       <div *ngIf="showStudentForm" class="form-panel">
-        <h3>{{ editingStudentId ? 'Update Student Details' : 'Add Student' }}</h3>
+
+        <h3>
+          {{ editingStudentId ? 'Update Student Details' : 'Add Student' }}
+        </h3>
 
         <div class="form-grid">
-          <label>Student Name
-            <input [(ngModel)]="newStudent.studentName" placeholder="Student name">
+
+          <label>
+            Student Name
+            <input
+              [(ngModel)]="newStudent.studentName"
+              placeholder="Student name">
           </label>
 
-          <label>Mobile Number
-            <input maxlength="10" [(ngModel)]="newStudent.mobileNumber"
+          <label>
+            Mobile Number
+            <input
+              maxlength="10"
+              [(ngModel)]="newStudent.mobileNumber"
               placeholder="10-digit mobile number">
           </label>
 
-          <label>Email
-            <input type="email" [(ngModel)]="newStudent.email" placeholder="Email">
+          <label>
+            Email
+            <input
+              type="email"
+              [(ngModel)]="newStudent.email"
+              placeholder="Email">
           </label>
 
-          <label>Department
-            <input [(ngModel)]="newStudent.department" placeholder="Department">
+          <label>
+            Department
+            <input
+              [(ngModel)]="newStudent.department"
+              placeholder="Department">
           </label>
 
-          <label>Class
-            <input [(ngModel)]="newStudent.studentClass" placeholder="Class">
+          <label>
+            Class
+            <input
+              [(ngModel)]="newStudent.studentClass"
+              placeholder="Class">
           </label>
+
         </div>
 
-        <button class="primary-btn" (click)="saveStudent()">Save Student</button>
-        <button class="secondary-btn" (click)="showStudentForm = false">Cancel</button>
+        <button
+          class="primary-btn"
+          (click)="saveStudent()">
+          Save Student
+        </button>
+
+        <button
+          class="secondary-btn"
+          (click)="showStudentForm = false">
+          Cancel
+        </button>
+
       </div>
 
+      <!-- STUDENT SEARCH -->
       <input
         class="search-input"
         [(ngModel)]="searchText"
         placeholder="Search student name, mobile, email or department...">
 
+      <!-- STUDENT TABLE -->
       <div class="table-wrapper">
         <table>
           <thead>
@@ -412,37 +716,67 @@
               <th>Actions</th>
             </tr>
           </thead>
+
           <tbody>
             <tr *ngFor="let student of filteredStudents">
+
               <td>{{ student.studentName }}</td>
               <td>{{ student.mobileNumber }}</td>
               <td>{{ student.email || '-' }}</td>
-              <td>{{ student.department }}</td>
-              <td>{{ student.studentClass }}</td>
+              <td>{{ student.department || '-' }}</td>
+              <td>{{ student.studentClass || '-' }}</td>
+
               <td>
-                <button class="small-btn" (click)="editStudent(student)">Edit</button>
-                <button class="danger-btn" (click)="deleteStudent(student.id)">Delete</button>
+                <button
+                  class="small-btn"
+                  (click)="editStudent(student)">
+                  Edit
+                </button>
+
+                <button
+                  class="danger-btn"
+                  (click)="deleteStudent(student.id)">
+                  Delete
+                </button>
               </td>
+
             </tr>
+
             <tr *ngIf="filteredStudents.length === 0">
-              <td colspan="6" class="empty">No students found.</td>
+              <td colspan="6" class="empty">
+                No students found.
+              </td>
             </tr>
           </tbody>
         </table>
       </div>
+
     </section>
 
+    <!-- ====================================== -->
     <!-- BOOK REQUESTS -->
-    <section *ngIf="activePage === 'Book Requests'" class="content-card">
+    <!-- ====================================== -->
+
+    <section
+      *ngIf="activePage === 'Book Requests'"
+      class="content-card">
+
       <div class="section-heading">
         <div>
           <h2>Student Book Requests</h2>
           <p>Approve or reject student book requests.</p>
         </div>
-        <button class="secondary-btn" (click)="backToDashboard()">← Back to Dashboard</button>
+
+        <button
+          class="secondary-btn"
+          (click)="backToDashboard()">
+          ← Back to Dashboard
+        </button>
       </div>
 
-      <input class="search-input" [(ngModel)]="searchText"
+      <input
+        class="search-input"
+        [(ngModel)]="searchText"
         placeholder="Search student, mobile or book...">
 
       <div class="table-wrapper">
@@ -457,48 +791,83 @@
               <th>Action</th>
             </tr>
           </thead>
+
           <tbody>
             <tr *ngFor="let item of filteredRequests">
+
               <td>{{ item.studentName }}</td>
               <td>{{ item.mobileNumber }}</td>
               <td>{{ item.bookTitle }}</td>
               <td>{{ item.requestDate }}</td>
+
               <td>
-                <span class="status" [ngClass]="item.status.toLowerCase()">
+                <span
+                  class="status"
+                  [ngClass]="item.status.toLowerCase()">
                   {{ item.status }}
                 </span>
               </td>
+
               <td>
-                <ng-container *ngIf="item.status === 'Pending'; else processed">
-                  <button class="approve-btn" (click)="approveRequest(item.id)">
+                <ng-container
+                  *ngIf="item.status === 'Pending'; else processed">
+
+                  <button
+                    class="approve-btn"
+                    (click)="approveRequest(item.id)">
                     Approve & Issue
                   </button>
-                  <button class="danger-btn" (click)="rejectRequest(item.id)">
+
+                  <button
+                    class="danger-btn"
+                    (click)="rejectRequest(item.id)">
                     Reject
                   </button>
+
                 </ng-container>
-                <ng-template #processed>-</ng-template>
+
+                <ng-template #processed>
+                  -
+                </ng-template>
               </td>
+
             </tr>
+
             <tr *ngIf="filteredRequests.length === 0">
-              <td colspan="6" class="empty">No requests found.</td>
+              <td colspan="6" class="empty">
+                No requests found.
+              </td>
             </tr>
           </tbody>
         </table>
       </div>
+
     </section>
 
+    <!-- ====================================== -->
     <!-- ISSUE BOOKS -->
-    <section *ngIf="activePage === 'Issue Books'" class="content-card">
+    <!-- ====================================== -->
+
+    <section
+      *ngIf="activePage === 'Issue Books'"
+      class="content-card">
+
       <div class="section-heading">
         <div>
           <h2>Issued Books</h2>
           <p>View issued books and scheduled return dates.</p>
         </div>
-        <button class="secondary-btn" (click)="backToDashboard()">← Back to Dashboard</button>
+
+        <button
+          class="secondary-btn"
+          (click)="backToDashboard()">
+          ← Back to Dashboard
+        </button>
       </div>
 
-      <input class="search-input" [(ngModel)]="searchText"
+      <input
+        class="search-input"
+        [(ngModel)]="searchText"
         placeholder="Search student, mobile or book...">
 
       <div class="table-wrapper">
@@ -513,35 +882,56 @@
               <th>Status</th>
             </tr>
           </thead>
+
           <tbody>
             <tr *ngFor="let item of filteredIssuedBooks">
+
               <td>{{ item.studentName }}</td>
               <td>{{ item.mobileNumber }}</td>
               <td>{{ item.bookTitle }}</td>
               <td>{{ item.issueDate }}</td>
               <td>{{ item.returnDate }}</td>
+
               <td>
-                <span class="status" [ngClass]="item.status.toLowerCase().replace(' ', '-')">
+                <span
+                  class="status"
+                  [ngClass]="item.status.toLowerCase().replace(' ', '-')">
                   {{ item.status }}
                 </span>
               </td>
+
             </tr>
+
             <tr *ngIf="filteredIssuedBooks.length === 0">
-              <td colspan="6" class="empty">No issued books found.</td>
+              <td colspan="6" class="empty">
+                No issued books found.
+              </td>
             </tr>
           </tbody>
         </table>
       </div>
+
     </section>
 
+    <!-- ====================================== -->
     <!-- RETURN BOOKS -->
-    <section *ngIf="activePage === 'Return Books'" class="content-card">
+    <!-- ====================================== -->
+
+    <section
+      *ngIf="activePage === 'Return Books'"
+      class="content-card">
+
       <div class="section-heading">
         <div>
           <h2>Book Return Requests</h2>
           <p>Confirm the physical return of books.</p>
         </div>
-        <button class="secondary-btn" (click)="backToDashboard()">← Back to Dashboard</button>
+
+        <button
+          class="secondary-btn"
+          (click)="backToDashboard()">
+          ← Back to Dashboard
+        </button>
       </div>
 
       <div class="table-wrapper">
@@ -556,35 +946,56 @@
               <th>Action</th>
             </tr>
           </thead>
+
           <tbody>
             <tr *ngFor="let item of returnRequests">
+
               <td>{{ item.studentName }}</td>
               <td>{{ item.mobileNumber }}</td>
               <td>{{ item.bookTitle }}</td>
               <td>{{ item.issueDate }}</td>
               <td>{{ item.returnDate }}</td>
+
               <td>
-                <button class="approve-btn" (click)="approveReturn(item.id)">
+                <button
+                  class="approve-btn"
+                  (click)="approveReturn(item.id)">
                   Confirm Return
                 </button>
               </td>
+
             </tr>
+
             <tr *ngIf="returnRequests.length === 0">
-              <td colspan="6" class="empty">No pending return requests.</td>
+              <td colspan="6" class="empty">
+                No pending return requests.
+              </td>
             </tr>
           </tbody>
         </table>
       </div>
+
     </section>
 
+    <!-- ====================================== -->
     <!-- OVERDUE BOOKS -->
-    <section *ngIf="activePage === 'Overdue Books'" class="content-card">
+    <!-- ====================================== -->
+
+    <section
+      *ngIf="activePage === 'Overdue Books'"
+      class="content-card">
+
       <div class="section-heading">
         <div>
           <h2>Overdue Books</h2>
           <p>Books whose return dates have passed.</p>
         </div>
-        <button class="secondary-btn" (click)="backToDashboard()">← Back to Dashboard</button>
+
+        <button
+          class="secondary-btn"
+          (click)="backToDashboard()">
+          ← Back to Dashboard
+        </button>
       </div>
 
       <div class="table-wrapper">
@@ -599,31 +1010,49 @@
               <th>Days Overdue</th>
             </tr>
           </thead>
+
           <tbody>
             <tr *ngFor="let item of overdueBooks">
+
               <td>{{ item.studentName }}</td>
               <td>{{ item.mobileNumber }}</td>
               <td>{{ item.bookTitle }}</td>
               <td>{{ item.issueDate }}</td>
               <td>{{ item.returnDate }}</td>
               <td>{{ -daysLeft(item.returnDate) }} days</td>
+
             </tr>
+
             <tr *ngIf="overdueBooks.length === 0">
-              <td colspan="6" class="empty">No overdue books.</td>
+              <td colspan="6" class="empty">
+                No overdue books.
+              </td>
             </tr>
           </tbody>
         </table>
       </div>
+
     </section>
 
+    <!-- ====================================== -->
     <!-- STUDENT HISTORY -->
-    <section *ngIf="activePage === 'Student History'" class="content-card">
+    <!-- ====================================== -->
+
+    <section
+      *ngIf="activePage === 'Student History'"
+      class="content-card">
+
       <div class="section-heading">
         <div>
           <h2>Student Issue / Return History</h2>
           <p>Completed book return transactions.</p>
         </div>
-        <button class="secondary-btn" (click)="backToDashboard()">← Back to Dashboard</button>
+
+        <button
+          class="secondary-btn"
+          (click)="backToDashboard()">
+          ← Back to Dashboard
+        </button>
       </div>
 
       <div class="table-wrapper">
@@ -638,63 +1067,96 @@
               <th>Status</th>
             </tr>
           </thead>
+
           <tbody>
             <tr *ngFor="let item of history">
+
               <td>{{ item.studentName }}</td>
               <td>{{ item.mobileNumber }}</td>
               <td>{{ item.bookTitle }}</td>
               <td>{{ item.issueDate }}</td>
               <td>{{ item.returnDate }}</td>
-              <td><span class="status returned">Returned</span></td>
+
+              <td>
+                <span class="status returned">
+                  Returned
+                </span>
+              </td>
+
             </tr>
+
             <tr *ngIf="history.length === 0">
-              <td colspan="6" class="empty">No return history available.</td>
+              <td colspan="6" class="empty">
+                No return history available.
+              </td>
             </tr>
           </tbody>
         </table>
       </div>
+
     </section>
 
+    <!-- ====================================== -->
     <!-- REPORTS -->
-    <section *ngIf="activePage === 'Reports'" class="content-card">
+    <!-- ====================================== -->
+
+    <section
+      *ngIf="activePage === 'Reports'"
+      class="content-card">
+
       <div class="section-heading">
         <div>
           <h2>Library Reports</h2>
           <p>Summary of library records and circulation.</p>
         </div>
-        <button class="secondary-btn" (click)="backToDashboard()">← Back to Dashboard</button>
+
+        <button
+          class="secondary-btn"
+          (click)="backToDashboard()">
+          ← Back to Dashboard
+        </button>
       </div>
 
       <div class="stats-grid">
+
         <div class="stat-card">
           <p>Total Book Titles</p>
           <h2>{{ books.length }}</h2>
         </div>
+
         <div class="stat-card">
           <p>Total Book Copies</p>
           <h2>{{ totalBookCopies }}</h2>
         </div>
+
         <div class="stat-card">
           <p>Available Copies</p>
           <h2>{{ totalAvailableCopies }}</h2>
         </div>
+
         <div class="stat-card">
           <p>Registered Students</p>
           <h2>{{ students.length }}</h2>
         </div>
+
         <div class="stat-card">
           <p>Currently Issued</p>
           <h2>{{ totalIssuedBooks }}</h2>
         </div>
+
         <div class="stat-card">
           <p>Overdue Books</p>
           <h2>{{ overdueBooks.length }}</h2>
         </div>
+
         <div class="stat-card">
           <p>Returned Books</p>
           <h2>{{ history.length }}</h2>
         </div>
+
       </div>
+
     </section>
+
   </main>
 </div>
