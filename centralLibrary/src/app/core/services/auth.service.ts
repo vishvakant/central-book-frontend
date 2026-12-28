@@ -2,8 +2,8 @@
 import { Injectable } from '@angular/core';
 import { Router } from '@angular/router';
 import { HttpClient } from '@angular/common/http';
-import { Observable, of, throwError } from 'rxjs';
-import { delay, tap, map } from 'rxjs/operators';
+import { Observable, throwError } from 'rxjs';
+import { tap } from 'rxjs/operators';
 
 import { environment } from '../environments/environment';
 
@@ -11,9 +11,9 @@ export interface AuthResponse {
   success?: boolean;
   message?: string;
   token: string;
-  role: string;
-  librarian?: LibrarianDetails;
+  role?: string;
   student?: StudentDetails;
+  librarian?: LibrarianDetails;
 }
 
 export interface LibrarianDetails {
@@ -29,9 +29,10 @@ export interface StudentDetails {
   studentName?: string;
   name?: string;
   email?: string;
-  mobileNumber?: string;
+  mobileNumber?: string | null;
   department?: string;
   studentClass?: string;
+  role?: string;
   [key: string]: unknown;
 }
 
@@ -46,10 +47,17 @@ export class AuthService {
 
   private readonly AUTH_API = `${environment.apiUrl}/auth`;
 
+  private readonly STUDENT_AUTH_API =
+    `${environment.apiUrl}/student-auth`;
+
   constructor(
     private router: Router,
     private http: HttpClient
   ) {}
+
+  // ======================================
+  // SESSION CHECK
+  // ======================================
 
   isLoggedIn(): boolean {
     return !!localStorage.getItem(this.TOKEN_KEY);
@@ -62,6 +70,10 @@ export class AuthService {
   getRole(): string | null {
     return localStorage.getItem(this.ROLE_KEY);
   }
+
+  // ======================================
+  // SAVE SESSION
+  // ======================================
 
   setSession(
     token: string,
@@ -82,6 +94,10 @@ export class AuthService {
     }
   }
 
+  // ======================================
+  // GET STUDENT DETAILS
+  // ======================================
+
   getStudent(): StudentDetails | null {
 
     const data = localStorage.getItem(this.STUDENT_KEY);
@@ -98,7 +114,12 @@ export class AuthService {
     }
   }
 
+  // ======================================
+  // GET LIBRARIAN DETAILS
+  // ======================================
+
   getLibrarian(): LibrarianDetails | null {
+
     const data = localStorage.getItem('librarianDetails');
 
     if (!data) {
@@ -113,7 +134,10 @@ export class AuthService {
     }
   }
 
+  // ======================================
   // REAL LIBRARIAN LOGIN
+  // ======================================
+
   librarianLogin(
     identifier: string,
     password: string
@@ -138,7 +162,10 @@ export class AuthService {
 
         if (
           !response.token ||
-          response.role !== 'LIBRARIAN' && response.librarian?.role !== 'LIBRARIAN'
+          (
+            response.role !== 'LIBRARIAN' &&
+            response.librarian?.role !== 'LIBRARIAN'
+          )
         ) {
           throw new Error('Invalid librarian login response.');
         }
@@ -158,7 +185,10 @@ export class AuthService {
     );
   }
 
-  // STUDENT FACE LOGIN - EXISTING DEMO FLOW PRESERVED
+  // ======================================
+  // REAL STUDENT FACE LOGIN
+  // ======================================
+
   recognizeStudent(
     photo: Blob
   ): Observable<AuthResponse> {
@@ -166,7 +196,7 @@ export class AuthService {
     if (!photo || photo.size === 0) {
       return throwError(() => ({
         error: {
-          message: 'Please capture your photo.'
+          message: 'Please capture your face photo.'
         }
       }));
     }
@@ -179,35 +209,46 @@ export class AuthService {
       }));
     }
 
-    const student: StudentDetails = {
-      id: 1,
-      studentName: 'Demo Student',
-      name: 'Demo Student',
-      email: 'student@example.com',
-      mobileNumber: '9876543210',
-      department: 'Computer Science',
-      studentClass: 'TY BCS'
-    };
+    const formData = new FormData();
 
-    const response: AuthResponse = {
-      token: 'demo-student-token',
-      role: 'STUDENT',
-      student
-    };
+    formData.append(
+      'image',
+      photo,
+      'student-login.jpg'
+    );
 
-    return of(response).pipe(
-      delay(1000),
-      tap(result => {
+    return this.http.post<AuthResponse>(
+      `${this.STUDENT_AUTH_API}/face-login`,
+      formData
+    ).pipe(
+      tap(response => {
+
+        if (
+          !response.success ||
+          !response.token ||
+          !response.student
+        ) {
+          throw new Error(
+            response.message || 'Invalid student login response.'
+          );
+        }
+
         this.setSession(
-          result.token,
-          result.role,
-          result.student
+          response.token,
+          'STUDENT',
+          {
+            ...response.student,
+            role: 'STUDENT'
+          }
         );
       })
     );
   }
 
+  // ======================================
   // LOGOUT
+  // ======================================
+
   logout(): void {
 
     localStorage.removeItem(this.TOKEN_KEY);

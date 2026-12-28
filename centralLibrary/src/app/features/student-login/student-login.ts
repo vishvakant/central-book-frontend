@@ -41,6 +41,10 @@ export class StudentLogin implements OnDestroy {
     private router: Router
   ) {}
 
+  // ======================================
+  // START CAMERA
+  // ======================================
+
   async startCamera(): Promise<void> {
 
     this.message = '';
@@ -79,6 +83,10 @@ export class StudentLogin implements OnDestroy {
     }
   }
 
+  // ======================================
+  // STOP CAMERA
+  // ======================================
+
   stopCamera(): void {
 
     this.stream?.getTracks().forEach(track => track.stop());
@@ -86,6 +94,10 @@ export class StudentLogin implements OnDestroy {
     this.stream = undefined;
     this.cameraStarted = false;
   }
+
+  // ======================================
+  // CAPTURE AND RECOGNIZE FACE
+  // ======================================
 
   captureAndRecognize(): void {
 
@@ -102,12 +114,17 @@ export class StudentLogin implements OnDestroy {
       return;
     }
 
+    const video = this.video.nativeElement;
+    const canvas = this.canvas.nativeElement;
+
+    if (!video.videoWidth || !video.videoHeight) {
+      this.errorMessage = 'Camera is not ready. Please try again.';
+      return;
+    }
+
     this.loading = true;
     this.message = 'Recognizing your face...';
     this.errorMessage = '';
-
-    const video = this.video.nativeElement;
-    const canvas = this.canvas.nativeElement;
 
     canvas.width = video.videoWidth;
     canvas.height = video.videoHeight;
@@ -150,11 +167,10 @@ export class StudentLogin implements OnDestroy {
           this.message = '';
 
           if (
-            response.role !== 'STUDENT' ||
+            !response.success ||
+            !response.token ||
             !response.student
           ) {
-
-            this.auth.logout();
 
             this.errorMessage = 'Student verification failed.';
             return;
@@ -173,6 +189,7 @@ export class StudentLogin implements OnDestroy {
 
           this.errorMessage =
             err?.error?.message ||
+            err?.message ||
             'Face not recognized. Please try again or contact the librarian.';
 
         }
@@ -181,6 +198,10 @@ export class StudentLogin implements OnDestroy {
 
     }, 'image/jpeg', 0.85);
   }
+
+  // ======================================
+  // COMPONENT DESTROY
+  // ======================================
 
   ngOnDestroy(): void {
     this.stopCamera();
