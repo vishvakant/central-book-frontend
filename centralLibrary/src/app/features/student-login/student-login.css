@@ -140,4 +140,19 @@
   margin-top: 22px;
   line-height: 1.5;
 }
-     
+     .register-link {
+  margin-top: 20px;
+  color: #777;
+  font-size: 14px;
+}
+
+.register-link a {
+  color: #a47720;
+  font-weight: 700;
+  text-decoration: none;
+  margin-left: 5px;
+}
+
+.register-link a:hover {
+  text-decoration: underline;
+}
