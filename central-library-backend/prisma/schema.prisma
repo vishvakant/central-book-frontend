@@ -1,4 +1,3 @@
-
 generator client {
   provider = "prisma-client-js"
 }
@@ -6,6 +5,10 @@ generator client {
 datasource db {
   provider = "postgresql"
 }
+
+// ======================================
+// ENUMS
+// ======================================
 
 enum UserRole {
   LIBRARIAN
@@ -33,102 +36,166 @@ enum NotificationType {
   RETURN_UPDATE
 }
 
+enum FaceRegistrationStatus {
+  NOT_REGISTERED
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+// ======================================
+// LIBRARIAN MODEL
+// ======================================
 
 model Librarian {
-  id           Int      @id @default(autoincrement())
+  id           Int     @id @default(autoincrement())
   fullName     String
-  email        String   @unique
+  email        String  @unique
   password     String
-  mobileNumber String?  @unique
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  mobileNumber String? @unique
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 }
 
+// ======================================
+// STUDENT MODEL
+// ======================================
 
 model Student {
-  id           Int      @id @default(autoincrement())
+  id           Int     @id @default(autoincrement())
   studentName  String
-  mobileNumber String   @unique
-  email        String?  @unique
-  department   String
-  studentClass String
-  rollNumber   String?  @unique
-  photo        String?
-  isActive     Boolean  @default(true)
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  mobileNumber String? @unique
+  email        String? @unique
+  department   String?
+  studentClass String?
 
-  requests     BookRequest[]
-  issuedBooks  IssuedBook[]
+  photo    String?
+  isActive Boolean @default(true)
+
+  // FACE REGISTRATION
+  faceRegistrationStatus FaceRegistrationStatus @default(NOT_REGISTERED)
+
+  // Face awaiting verification/approval
+  pendingFaceDescriptor String? @db.Text
+
+  // Approved registered face
+  faceDescriptor String? @db.Text
+
+  faceRegisteredAt DateTime?
+
+  // EMAIL OTP VERIFICATION
+  faceOtpHash       String?
+  faceOtpExpiresAt  DateTime?
+  faceOtpAttempts   Int       @default(0)
+  faceOtpLastSentAt DateTime?
+
+  // TIMESTAMPS
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // RELATIONS
+  requests      BookRequest[]
+  issuedBooks   IssuedBook[]
   notifications Notification[]
-  history      LibraryHistory[]
+  history       LibraryHistory[]
 }
+
+// ======================================
+// BOOK MODEL
+// ======================================
 
 model Book {
-  id              Int      @id @default(autoincrement())
+  id              Int     @id @default(autoincrement())
   title           String
-  author          String
-  category        String
-  isbn            String   @unique
-  totalCopies     Int
-  availableCopies Int
+  author          String?
+  category        String?
+  isbn            String? @unique
+  totalCopies     Int     @default(0)
+  availableCopies Int     @default(0)
   cover           String?
   description     String?
-  createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
 
-  requests        BookRequest[]
-  issuedBooks     IssuedBook[]
-  history         LibraryHistory[]
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // RELATIONS
+  requests    BookRequest[]
+  issuedBooks IssuedBook[]
+  history     LibraryHistory[]
 }
+
+// ======================================
+// BOOK REQUEST MODEL
+// ======================================
 
 model BookRequest {
-  id          Int           @id @default(autoincrement())
-  studentId   Int
-  bookId      Int
-  status      RequestStatus @default(PENDING)
-  requestDate DateTime      @default(now())
-  updatedAt   DateTime      @updatedAt
+  id        Int @id @default(autoincrement())
+  studentId Int
+  bookId    Int
 
-  student     Student       @relation(fields: [studentId], references: [id])
-  book        Book          @relation(fields: [bookId], references: [id])
+  status RequestStatus @default(PENDING)
+
+  requestDate DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  student Student @relation(fields: [studentId], references: [id])
+  book    Book    @relation(fields: [bookId], references: [id])
 }
+
+// ======================================
+// ISSUED BOOK MODEL
+// ======================================
 
 model IssuedBook {
-  id          Int         @id @default(autoincrement())
-  studentId   Int
-  bookId      Int
-  issueDate   DateTime    @default(now())
-  dueDate     DateTime
-  returnDate  DateTime?
-  status      IssueStatus @default(ISSUED)
-  createdAt   DateTime    @default(now())
-  updatedAt   DateTime    @updatedAt
+  id        Int @id @default(autoincrement())
+  studentId Int
+  bookId    Int
 
-  student     Student     @relation(fields: [studentId], references: [id])
-  book        Book        @relation(fields: [bookId], references: [id])
+  issueDate  DateTime  @default(now())
+  dueDate    DateTime
+  returnDate DateTime?
+
+  status IssueStatus @default(ISSUED)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  student Student @relation(fields: [studentId], references: [id])
+  book    Book    @relation(fields: [bookId], references: [id])
 }
+
+// ======================================
+// NOTIFICATION MODEL
+// ======================================
 
 model Notification {
-  id        Int              @id @default(autoincrement())
+  id        Int @id @default(autoincrement())
   studentId Int
-  title     String
-  message   String
-  type      NotificationType
-  isRead    Boolean          @default(false)
-  createdAt DateTime         @default(now())
 
-  student   Student          @relation(fields: [studentId], references: [id])
+  title   String
+  message String
+  type    NotificationType
+
+  isRead    Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  student Student @relation(fields: [studentId], references: [id])
 }
 
+// ======================================
+// LIBRARY HISTORY MODEL
+// ======================================
+
 model LibraryHistory {
-  id          Int      @id @default(autoincrement())
-  studentId   Int
-  bookId      Int
+  id        Int @id @default(autoincrement())
+  studentId Int
+  bookId    Int
+
   action      String
   actionDate  DateTime @default(now())
   description String?
 
-  student     Student  @relation(fields: [studentId], references: [id])
-  book        Book     @relation(fields: [bookId], references: [id])
+  student Student @relation(fields: [studentId], references: [id])
+  book    Book    @relation(fields: [bookId], references: [id])
 }

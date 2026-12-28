@@ -1,0 +1,11 @@
+-- AlterTable
+ALTER TABLE "Book" ALTER COLUMN "author" DROP NOT NULL,
+ALTER COLUMN "category" DROP NOT NULL,
+ALTER COLUMN "isbn" DROP NOT NULL,
+ALTER COLUMN "totalCopies" SET DEFAULT 0,
+ALTER COLUMN "availableCopies" SET DEFAULT 0;
+
+-- AlterTable
+ALTER TABLE "Student" ALTER COLUMN "mobileNumber" DROP NOT NULL,
+ALTER COLUMN "department" DROP NOT NULL,
+ALTER COLUMN "studentClass" DROP NOT NULL;
