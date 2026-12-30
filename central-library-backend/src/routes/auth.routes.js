@@ -1,3 +1,4 @@
+
 import { Router } from 'express';
 import bcrypt from 'bcryptjs';
 import { rateLimit } from 'express-rate-limit';
@@ -7,6 +8,10 @@ import generateToken from '../utils/generateToken.js';
 import authenticateLibrarian from '../middleware/auth.middleware.js';
 
 const router = Router();
+
+// ======================================
+// LOGIN RATE LIMIT
+// ======================================
 
 const loginLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
@@ -19,7 +24,10 @@ const loginLimiter = rateLimit({
   }
 });
 
+// ======================================
 // LIBRARIAN LOGIN
+// ======================================
+
 router.post('/librarian/login', loginLimiter, async (req, res) => {
   try {
     const { identifier, password } = req.body;
@@ -91,7 +99,10 @@ router.post('/librarian/login', loginLimiter, async (req, res) => {
   }
 });
 
+// ======================================
 // GET LOGGED-IN LIBRARIAN PROFILE
+// ======================================
+
 router.get('/librarian/me', authenticateLibrarian, async (req, res) => {
   try {
     const librarian = await prisma.librarian.findUnique({
@@ -130,5 +141,241 @@ router.get('/librarian/me', authenticateLibrarian, async (req, res) => {
     });
   }
 });
+
+// ======================================
+// GET PENDING FACE REGISTRATIONS
+// ======================================
+
+router.get(
+  '/librarian/face-registrations/pending',
+  authenticateLibrarian,
+  async (req, res) => {
+    try {
+      const students = await prisma.student.findMany({
+        where: {
+          faceRegistrationStatus: 'PENDING',
+          pendingFaceDescriptor: {
+            not: null
+          }
+        },
+        select: {
+          id: true,
+          studentName: true,
+          email: true,
+          mobileNumber: true,
+          department: true,
+          studentClass: true,
+          createdAt: true,
+          faceRegistrationStatus: true
+        },
+        orderBy: {
+          createdAt: 'asc'
+        }
+      });
+
+      return res.status(200).json({
+        success: true,
+        count: students.length,
+        students
+      });
+
+    } catch (error) {
+      console.error('Pending face registrations error:', error);
+
+      return res.status(500).json({
+        success: false,
+        message: 'Unable to retrieve pending registrations.'
+      });
+    }
+  }
+);
+
+// ======================================
+// APPROVE STUDENT FACE REGISTRATION
+// ======================================
+
+router.patch(
+  '/librarian/face-registrations/:studentId/approve',
+  authenticateLibrarian,
+  async (req, res) => {
+    try {
+      const studentId = Number(req.params.studentId);
+
+      if (!Number.isSafeInteger(studentId) || studentId <= 0) {
+        return res.status(400).json({
+          success: false,
+          message: 'Invalid student ID.'
+        });
+      }
+
+      const student = await prisma.student.findUnique({
+        where: {
+          id: studentId
+        },
+        select: {
+          id: true,
+          studentName: true,
+          faceRegistrationStatus: true,
+          pendingFaceDescriptor: true
+        }
+      });
+
+      if (!student) {
+        return res.status(404).json({
+          success: false,
+          message: 'Student not found.'
+        });
+      }
+
+      if (
+        student.faceRegistrationStatus !== 'PENDING' ||
+        !student.pendingFaceDescriptor
+      ) {
+        return res.status(409).json({
+          success: false,
+          message: 'No pending face registration is available for approval.'
+        });
+      }
+
+      // Activate the pending face descriptor.
+      const approved = await prisma.student.updateMany({
+        where: {
+          id: student.id,
+          faceRegistrationStatus: 'PENDING',
+          pendingFaceDescriptor: student.pendingFaceDescriptor
+        },
+        data: {
+          faceDescriptor: student.pendingFaceDescriptor,
+          pendingFaceDescriptor: null,
+          faceRegistrationStatus: 'APPROVED',
+          faceRegisteredAt: new Date(),
+
+          // Clear OTP verification data.
+          faceOtpHash: null,
+          faceOtpExpiresAt: null,
+          faceOtpAttempts: 0,
+          faceOtpLastSentAt: null
+        }
+      });
+
+      if (approved.count === 0) {
+        return res.status(409).json({
+          success: false,
+          message: 'Registration status changed. Refresh and try again.'
+        });
+      }
+
+      return res.status(200).json({
+        success: true,
+        status: 'APPROVED',
+        message: 'Student face registration approved successfully.',
+        student: {
+          id: student.id,
+          studentName: student.studentName
+        }
+      });
+
+    } catch (error) {
+      console.error('Librarian approval error:', error);
+
+      return res.status(500).json({
+        success: false,
+        message: 'Unable to approve student registration.'
+      });
+    }
+  }
+);
+
+// ======================================
+// REJECT STUDENT FACE REGISTRATION
+// ======================================
+
+router.patch(
+  '/librarian/face-registrations/:studentId/reject',
+  authenticateLibrarian,
+  async (req, res) => {
+    try {
+      const studentId = Number(req.params.studentId);
+
+      if (!Number.isSafeInteger(studentId) || studentId <= 0) {
+        return res.status(400).json({
+          success: false,
+          message: 'Invalid student ID.'
+        });
+      }
+
+      const student = await prisma.student.findUnique({
+        where: {
+          id: studentId
+        },
+        select: {
+          id: true,
+          studentName: true,
+          faceRegistrationStatus: true,
+          pendingFaceDescriptor: true
+        }
+      });
+
+      if (!student) {
+        return res.status(404).json({
+          success: false,
+          message: 'Student not found.'
+        });
+      }
+
+      if (
+        student.faceRegistrationStatus !== 'PENDING' ||
+        !student.pendingFaceDescriptor
+      ) {
+        return res.status(409).json({
+          success: false,
+          message: 'No pending face registration is available for rejection.'
+        });
+      }
+
+      const rejected = await prisma.student.updateMany({
+        where: {
+          id: student.id,
+          faceRegistrationStatus: 'PENDING',
+          pendingFaceDescriptor: student.pendingFaceDescriptor
+        },
+        data: {
+          pendingFaceDescriptor: null,
+          faceRegistrationStatus: 'REJECTED',
+
+          faceOtpHash: null,
+          faceOtpExpiresAt: null,
+          faceOtpAttempts: 0,
+          faceOtpLastSentAt: null
+        }
+      });
+
+      if (rejected.count === 0) {
+        return res.status(409).json({
+          success: false,
+          message: 'Registration status changed. Refresh and try again.'
+        });
+      }
+
+      return res.status(200).json({
+        success: true,
+        status: 'REJECTED',
+        message: 'Student face registration rejected successfully.',
+        student: {
+          id: student.id,
+          studentName: student.studentName
+        }
+      });
+
+    } catch (error) {
+      console.error('Librarian rejection error:', error);
+
+      return res.status(500).json({
+        success: false,
+        message: 'Unable to reject student registration.'
+      });
+    }
+  }
+);
 
 export default router;

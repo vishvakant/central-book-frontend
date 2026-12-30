@@ -5,12 +5,8 @@ import crypto from 'node:crypto';
 
 import prisma from '../db.js';
 import { extractFaceEmbedding } from '../utils/face-recognition.service.js';
-import {
-  encryptFaceDescriptor
-} from '../utils/face-encryption.js';
-import {
-  sendRegistrationOTP
-} from '../utils/email.service.js';
+import { encryptFaceDescriptor } from '../utils/face-encryption.js';
+import { sendRegistrationOTP } from '../utils/email.service.js';
 
 const router = Router();
 
@@ -206,7 +202,7 @@ router.post('/registration/check', async (req, res) => {
       return res.status(200).json({
         success: true,
         status: 'PENDING',
-        message: 'Your face registration is pending. Please verify the OTP sent to your registered email or contact the librarian for approval.'
+        message: 'Your face registration is pending. You can verify OTP or request librarian approval.'
       });
     }
 
@@ -242,8 +238,6 @@ router.post(
   '/registration/face',
   handleFaceUpload,
   async (req, res) => {
-    let studentId = null;
-
     try {
       const details = getRegistrationDetails(req.body);
 
@@ -270,8 +264,6 @@ router.post(
         });
       }
 
-      studentId = student.id;
-
       if (student.faceRegistrationStatus === 'APPROVED') {
         return res.status(409).json({
           success: false,
@@ -282,7 +274,7 @@ router.post(
       if (student.faceRegistrationStatus === 'PENDING') {
         return res.status(409).json({
           success: false,
-          message: 'Your face registration is already pending. Please verify your email OTP or contact the librarian.'
+          message: 'Your face registration is already pending. Please verify OTP or request librarian approval.'
         });
       }
 
@@ -333,44 +325,50 @@ router.post(
         });
       }
 
-      // Send OTP to the authorized email.
+      // ======================================
+      // SEND OTP EMAIL
+      // Preserve face registration if email fails.
+      // ======================================
+
+      let emailSent = true;
+
       try {
         await sendRegistrationOTP(student.email, otp);
+
       } catch (emailError) {
         console.error('Registration OTP email error:', emailError);
 
-        // Remove pending registration if email could not be sent.
+        emailSent = false;
+
+        // Keep pending face descriptor for librarian approval.
         await prisma.student.updateMany({
           where: {
             id: student.id,
             faceRegistrationStatus: 'PENDING',
+            pendingFaceDescriptor: encryptedDescriptor,
             faceOtpHash: otpHash
           },
           data: {
-            pendingFaceDescriptor: null,
-            faceRegistrationStatus: 'NOT_REGISTERED',
             faceOtpHash: null,
             faceOtpExpiresAt: null,
             faceOtpAttempts: 0,
             faceOtpLastSentAt: null
           }
         });
-
-        return res.status(502).json({
-          success: false,
-          message: 'Unable to send OTP email. Please try again later.'
-        });
       }
 
       return res.status(200).json({
         success: true,
         status: 'PENDING',
-        message: 'Face captured successfully. A verification OTP has been sent to your registered email.',
+        emailSent,
+        message: emailSent
+          ? 'Face captured successfully. A verification OTP has been sent to your registered email.'
+          : 'Face captured successfully, but OTP email could not be sent. You can request librarian approval.',
         emailHint: student.email.replace(
           /^(.{2}).*(@.*)$/,
           '$1****$2'
         ),
-        otpExpiresIn: OTP_EXPIRY_MINUTES * 60
+        otpExpiresIn: emailSent ? OTP_EXPIRY_MINUTES * 60 : 0
       });
 
     } catch (error) {
@@ -435,7 +433,7 @@ router.post('/registration/verify-otp', async (req, res) => {
     ) {
       return res.status(400).json({
         success: false,
-        message: 'No pending email verification found. Please register your face first.'
+        message: 'No pending email verification found. Please register your face first or request librarian approval.'
       });
     }
 
@@ -537,6 +535,91 @@ router.post('/registration/verify-otp', async (req, res) => {
 });
 
 // ======================================
+// REQUEST LIBRARIAN APPROVAL
+// ======================================
+
+router.post(
+  '/registration/request-librarian-approval',
+  async (req, res) => {
+    try {
+      const details = getRegistrationDetails(req.body);
+
+      if (!validateRegistrationDetails(details)) {
+        return res.status(400).json({
+          success: false,
+          message: 'Please provide all student registration details.'
+        });
+      }
+
+      const student = await findAuthorizedStudent(details);
+
+      if (!student) {
+        return res.status(404).json({
+          success: false,
+          message: 'Authorized student record not found.'
+        });
+      }
+
+      if (
+        student.faceRegistrationStatus === 'APPROVED' &&
+        student.faceDescriptor
+      ) {
+        return res.status(409).json({
+          success: false,
+          message: 'Face registration is already approved.'
+        });
+      }
+
+      if (
+        student.faceRegistrationStatus !== 'PENDING' ||
+        !student.pendingFaceDescriptor
+      ) {
+        return res.status(400).json({
+          success: false,
+          message: 'Please capture your face before requesting librarian approval.'
+        });
+      }
+
+      // Invalidate OTP when manual approval is requested.
+      const updated = await prisma.student.updateMany({
+        where: {
+          id: student.id,
+          faceRegistrationStatus: 'PENDING',
+          pendingFaceDescriptor: student.pendingFaceDescriptor
+        },
+        data: {
+          faceOtpHash: null,
+          faceOtpExpiresAt: null,
+          faceOtpAttempts: 0,
+          faceOtpLastSentAt: null
+        }
+      });
+
+      if (updated.count === 0) {
+        return res.status(409).json({
+          success: false,
+          message: 'Registration status changed. Please try again.'
+        });
+      }
+
+      return res.status(200).json({
+        success: true,
+        status: 'PENDING',
+        message: 'Your face registration approval request has been sent to the librarian successfully.'
+      });
+
+    } catch (error) {
+      console.error('Librarian approval request error:', error);
+
+      return res.status(500).json({
+        success: false,
+        message: 'Unable to send librarian approval request.'
+      });
+    }
+  }
+);
+
+// ======================================
 // RESEND EMAIL OTP
 // ======================================
 
@@ -567,6 +650,13 @@ router.post('/registration/resend-otp', async (req, res) => {
       return res.status(400).json({
         success: false,
         message: 'No pending face registration found.'
+      });
+    }
+
+    if (!student.faceOtpHash || !student.faceOtpExpiresAt) {
+      return res.status(400).json({
+        success: false,
+        message: 'OTP verification is not active. You can request librarian approval.'
       });
     }
 
@@ -610,12 +700,29 @@ router.post('/registration/resend-otp', async (req, res) => {
 
     try {
       await sendRegistrationOTP(student.email, otp);
+
     } catch (emailError) {
       console.error('Resend OTP email error:', emailError);
 
+      // Remove unusable OTP but preserve pending face registration.
+      await prisma.student.updateMany({
+        where: {
+          id: student.id,
+          faceRegistrationStatus: 'PENDING',
+          pendingFaceDescriptor: student.pendingFaceDescriptor,
+          faceOtpHash: otpHash
+        },
+        data: {
+          faceOtpHash: null,
+          faceOtpExpiresAt: null,
+          faceOtpAttempts: 0,
+          faceOtpLastSentAt: null
+        }
+      });
+
       return res.status(502).json({
         success: false,
-        message: 'Unable to send OTP email. Please try again after the resend cooldown.'
+        message: 'Unable to send OTP email. Your face registration is preserved. You can request librarian approval.'
       });
     }
 
