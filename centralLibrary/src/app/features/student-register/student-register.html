@@ -22,7 +22,7 @@
 
     <!-- STUDENT DETAILS -->
     <form
-      *ngIf="!showOtp && !registrationCompleted"
+      *ngIf="!showOtp && !registrationCompleted && !approvalRequested"
       #registrationForm="ngForm"
       (ngSubmit)="checkRegistration()">
 
@@ -86,7 +86,7 @@
     </form>
 
     <!-- FACE CAPTURE -->
-    <div *ngIf="showCamera && !showOtp">
+    <div *ngIf="showCamera && !showOtp && !approvalRequested">
 
       <div class="camera-container">
 
@@ -141,45 +141,105 @@
 
     </div>
 
-    <!-- OTP VERIFICATION -->
-    <div *ngIf="showOtp && !registrationCompleted">
+    <!-- OTP VERIFICATION AND MANUAL APPROVAL -->
+    <div *ngIf="showOtp && !registrationCompleted && !approvalRequested">
 
       <div class="otp-icon">✉️</div>
 
       <h3>Email OTP Verification</h3>
 
-      <p>
-        Enter the 6-digit OTP sent to your registered email.
-      </p>
+      <!-- OTP EMAIL SENT -->
+      <div *ngIf="otpEmailSent">
 
-      <p class="email-hint" *ngIf="emailHint">
-        {{ emailHint }}
-      </p>
+        <p>
+          Enter the 6-digit OTP sent to your registered email.
+        </p>
 
-      <div class="form-group">
-        <label>Enter OTP</label>
-        <input
-          type="text"
-          name="otp"
-          [(ngModel)]="otp"
-          placeholder="Enter 6-digit OTP"
-          maxlength="6"
-          inputmode="numeric">
+        <p class="email-hint" *ngIf="emailHint">
+          {{ emailHint }}
+        </p>
+
+        <div class="form-group">
+          <label>Enter OTP</label>
+          <input
+            type="text"
+            name="otp"
+            [(ngModel)]="otp"
+            placeholder="Enter 6-digit OTP"
+            maxlength="6"
+            inputmode="numeric">
+        </div>
+
+        <button
+          type="button"
+          (click)="verifyOtp()"
+          [disabled]="loading">
+          {{ loading ? 'Verifying...' : 'Verify OTP →' }}
+        </button>
+
+        <button
+          type="button"
+          class="secondary-btn"
+          (click)="resendOtp()"
+          [disabled]="loading">
+          {{ loading ? 'Please wait...' : 'Resend OTP' }}
+        </button>
+
       </div>
 
-      <button
-        type="button"
-        (click)="verifyOtp()"
-        [disabled]="loading">
-        {{ loading ? 'Verifying...' : 'Verify OTP →' }}
-      </button>
+      <!-- OTP EMAIL FAILED -->
+      <div *ngIf="!otpEmailSent">
+
+        <p>
+          We could not send the verification OTP to your registered email.
+          You can request manual approval from the librarian.
+        </p>
+
+      </div>
+
+      <!-- LIBRARIAN APPROVAL OPTION -->
+      <div class="approval-option">
+
+        <p>
+          {{ otpEmailSent
+            ? 'Unable to access your registered email?'
+            : 'Continue with manual verification instead.' }}
+        </p>
+
+        <button
+          type="button"
+          class="secondary-btn"
+          (click)="requestLibrarianApproval()"
+          [disabled]="loading">
+          {{ loading ? 'Submitting Request...' : 'Request Librarian Approval' }}
+        </button>
+
+      </div>
+
+    </div>
+
+    <!-- LIBRARIAN APPROVAL PENDING -->
+    <div
+      *ngIf="approvalRequested"
+      class="success-section">
+
+      <div class="otp-icon">⏳</div>
+
+      <h3>Approval Request Submitted!</h3>
+
+      <p>
+        Your face registration approval request has been sent to the librarian.
+      </p>
+
+      <p>
+        Please wait while the librarian verifies your student details and face.
+        You can use Student Login after your registration is approved.
+      </p>
 
       <button
         type="button"
-        class="secondary-btn"
-        (click)="resendOtp()"
-        [disabled]="loading">
-        Resend OTP
+        (click)="goToLogin()">
+        Back to Student Login →
       </button>
 
     </div>

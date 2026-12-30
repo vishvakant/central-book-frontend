@@ -1,11 +1,19 @@
 
 import { Injectable } from '@angular/core';
 import { Router } from '@angular/router';
-import { HttpClient } from '@angular/common/http';
+import {
+  HttpClient,
+  HttpHeaders
+} from '@angular/common/http';
+
 import { Observable, throwError } from 'rxjs';
 import { tap } from 'rxjs/operators';
 
 import { environment } from '../environments/environment';
+
+// ======================================
+// AUTH INTERFACES
+// ======================================
 
 export interface AuthResponse {
   success?: boolean;
@@ -35,6 +43,32 @@ export interface StudentDetails {
   role?: string;
   [key: string]: unknown;
 }
+
+export interface PendingFaceRegistration {
+  id: number;
+  studentName: string;
+  email: string;
+  mobileNumber: string;
+  department: string;
+  studentClass: string;
+  createdAt: string;
+  faceRegistrationStatus: string;
+}
+
+export interface PendingFaceRegistrationsResponse {
+  success: boolean;
+  count: number;
+  students: PendingFaceRegistration[];
+}
+
+export interface FaceRegistrationActionResponse {
+  success: boolean;
+  message: string;
+}
+
+// ======================================
+// AUTH SERVICE
+// ======================================
 
 @Injectable({
   providedIn: 'root'
@@ -69,6 +103,72 @@ export class AuthService {
 
   getRole(): string | null {
     return localStorage.getItem(this.ROLE_KEY);
+  }
+
+  // ======================================
+  // LIBRARIAN AUTH HEADERS
+  // ======================================
+
+  private getLibrarianHeaders(): HttpHeaders {
+    const token = this.getToken();
+
+    return new HttpHeaders({
+      Authorization: `Bearer ${token || ''}`,
+      'Cache-Control': 'no-cache',
+      Pragma: 'no-cache'
+    });
+  }
+
+  // ======================================
+  // PENDING FACE REGISTRATIONS
+  // ======================================
+
+  getPendingFaceRegistrations():
+    Observable<PendingFaceRegistrationsResponse> {
+
+    return this.http.get<PendingFaceRegistrationsResponse>(
+      `${this.AUTH_API}/librarian/face-registrations/pending`,
+      {
+        headers: this.getLibrarianHeaders(),
+        params: {
+          _t: Date.now().toString()
+        }
+      }
+    );
+  }
+
+  // ======================================
+  // APPROVE FACE REGISTRATION
+  // ======================================
+
+  approveFaceRegistration(
+    studentId: number
+  ): Observable<FaceRegistrationActionResponse> {
+
+    return this.http.patch<FaceRegistrationActionResponse>(
+      `${this.AUTH_API}/librarian/face-registrations/${studentId}/approve`,
+      {},
+      {
+        headers: this.getLibrarianHeaders()
+      }
+    );
+  }
+
+  // ======================================
+  // REJECT FACE REGISTRATION
+  // ======================================
+
+  rejectFaceRegistration(
+    studentId: number
+  ): Observable<FaceRegistrationActionResponse> {
+
+    return this.http.patch<FaceRegistrationActionResponse>(
+      `${this.AUTH_API}/librarian/face-registrations/${studentId}/reject`,
+      {},
+      {
+        headers: this.getLibrarianHeaders()
+      }
+    );
   }
 
   // ======================================

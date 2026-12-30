@@ -1532,3 +1532,346 @@ body,
   background: #fff8df !important;
   color: #6b5310 !important;
 }
+
+/* ======================================
+   LIBRARIAN NOTIFICATION SYSTEM
+   MAROON & GOLD THEME
+====================================== */
+
+.topbar {
+  position: relative;
+  z-index: 100;
+}
+
+.topbar-right {
+  display: flex;
+  align-items: center;
+  gap: 22px;
+}
+
+.notification-wrapper {
+  position: relative;
+}
+
+.notification-bell {
+  width: 44px;
+  height: 44px;
+  border: 1px solid #eadfc9;
+  border-radius: 50%;
+  background: #ffffff;
+  color: #4b0d1c;
+  font-size: 21px;
+  cursor: pointer;
+  position: relative;
+  transition: 0.2s ease;
+}
+
+.notification-bell:hover {
+  background: #fff7e3;
+  transform: translateY(-2px);
+}
+
+.notification-count {
+  position: absolute;
+  top: -5px;
+  right: -6px;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  border-radius: 20px;
+  background: #d92d20;
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid #ffffff;
+}
+
+.menu-notification-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 19px;
+  height: 19px;
+  padding: 0 5px;
+  margin-left: 7px;
+  border-radius: 20px;
+  background: #d92d20;
+  color: #ffffff;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.notification-dropdown {
+  position: absolute;
+  top: 55px;
+  right: 0;
+  width: 350px;
+  max-width: calc(100vw - 30px);
+  background: #ffffff;
+  border: 1px solid #eadfc9;
+  border-radius: 12px;
+  box-shadow: 0 12px 35px rgba(0, 0, 0, 0.15);
+  z-index: 1000;
+  overflow: hidden;
+}
+
+.notification-dropdown-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px;
+  background: #4b0d1c;
+  color: #ffffff;
+}
+
+.notification-dropdown-header h3 {
+  font-size: 16px;
+  margin: 0 0 4px;
+}
+
+.notification-dropdown-header small {
+  color: #f0dca0;
+}
+
+.notification-close {
+  background: transparent;
+  border: none;
+  color: #ffffff;
+  font-size: 25px;
+  cursor: pointer;
+}
+
+.notification-dropdown-body {
+  max-height: 350px;
+  overflow-y: auto;
+}
+
+.notification-item {
+  display: flex;
+  gap: 12px;
+  padding: 14px;
+  border-bottom: 1px solid #f0ece5;
+}
+
+.notification-item-icon {
+  width: 36px;
+  height: 36px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: #fff5d8;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.notification-item-content {
+  flex: 1;
+  min-width: 0;
+}
+
+.notification-item-content strong {
+  color: #4b0d1c;
+  font-size: 13px;
+}
+
+.notification-item-content p {
+  margin: 5px 0;
+  font-size: 12px;
+  color: #555;
+  line-height: 1.5;
+}
+
+.notification-item-content small {
+  font-size: 11px;
+  color: #888;
+}
+
+.notification-unread {
+  display: inline-block;
+  margin-left: 8px;
+  padding: 3px 7px;
+  background: #fff0c2;
+  color: #8a6500;
+  border-radius: 10px;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.notification-status {
+  display: inline-block;
+  margin-left: 6px;
+  font-size: 10px;
+  font-weight: 700;
+  color: #777;
+}
+
+.notification-empty {
+  padding: 25px 15px;
+  text-align: center;
+  color: #888;
+  font-size: 13px;
+}
+
+.notification-dropdown-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 12px;
+  background: #faf8f4;
+}
+
+.notification-dropdown-footer button {
+  border: none;
+  background: transparent;
+  color: #4b0d1c;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.notification-dropdown-footer .mark-read-btn {
+  color: #777;
+}
+
+/* ======================================
+   NEW BOOK REQUEST POPUP
+====================================== */
+
+.new-request-popup {
+  position: fixed;
+  top: 85px;
+  right: 25px;
+  width: 370px;
+  max-width: calc(100vw - 30px);
+  padding: 18px;
+  background: #ffffff;
+  border: 1px solid #eadfc9;
+  border-left: 5px solid #d5a000;
+  border-radius: 12px;
+  box-shadow: 0 12px 35px rgba(0, 0, 0, 0.18);
+  z-index: 2000;
+  display: flex;
+  gap: 13px;
+  animation: requestPopupIn 0.3s ease;
+}
+
+.new-request-popup-icon {
+  width: 42px;
+  height: 42px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: #fff5d8;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 21px;
+}
+
+.new-request-popup-content {
+  flex: 1;
+  min-width: 0;
+}
+
+.new-request-popup-content strong {
+  color: #4b0d1c;
+  font-size: 14px;
+}
+
+.new-request-popup-content p {
+  margin: 7px 0;
+  color: #555;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.new-request-popup-content small {
+  color: #888;
+  font-size: 11px;
+}
+
+.new-request-popup-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.popup-view-btn {
+  background: #4b0d1c;
+  color: #ffffff;
+  border: none;
+  padding: 8px 12px;
+  border-radius: 6px;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.popup-view-btn:hover {
+  background: #711d32;
+}
+
+.popup-dismiss-btn {
+  background: #f3f1ed;
+  color: #555;
+  border: none;
+  padding: 8px 12px;
+  border-radius: 6px;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.popup-close {
+  position: absolute;
+  top: 7px;
+  right: 10px;
+  background: transparent;
+  border: none;
+  color: #888;
+  font-size: 21px;
+  cursor: pointer;
+}
+
+@keyframes requestPopupIn {
+  from {
+    opacity: 0;
+    transform: translateX(25px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+/* ======================================
+   RESPONSIVE NOTIFICATIONS
+====================================== */
+
+@media (max-width: 700px) {
+  .topbar-right {
+    gap: 10px;
+  }
+
+  .notification-dropdown {
+    right: -55px;
+  }
+
+  .new-request-popup {
+    top: 75px;
+    right: 15px;
+  }
+}
+
+@media (max-width: 420px) {
+  .notification-dropdown {
+    width: 310px;
+    right: -65px;
+  }
+
+  .new-request-popup {
+    width: calc(100vw - 30px);
+  }
+}
