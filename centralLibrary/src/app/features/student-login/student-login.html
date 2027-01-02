@@ -1,25 +1,34 @@
 
 <div class="student-login-page">
 
-  <a routerLink="/" class="back-home">← Back to Home</a>
+  <!-- BACK TO HOME -->
+  <a routerLink="/" class="back-home">
+    <span>←</span> Back to Home
+  </a>
 
   <div class="student-card">
 
+    <!-- BRANDING -->
     <div class="logo">JSPM</div>
 
-    <span class="eyebrow">CENTRAL DIGITAL LIBRARY</span>
+    <span class="eyebrow">
+      CENTRAL DIGITAL LIBRARY
+    </span>
 
+    <!-- HEADING -->
     <div class="face-icon">👤</div>
 
     <h2>Student Face Recognition</h2>
 
-    <p>
+    <p class="login-description">
       Position your face inside the camera frame
       to access your library account.
     </p>
 
+    <!-- CAMERA SECTION -->
     <div class="camera-container">
 
+      <!-- LIVE CAMERA VIDEO -->
       <video
         #video
         autoplay
@@ -28,62 +37,149 @@
         [hidden]="!cameraStarted">
       </video>
 
-      <div class="camera-placeholder" *ngIf="!cameraStarted">
-        <span>📷</span>
-        <p>Camera is not active</p>
+      <!-- CAMERA PLACEHOLDER -->
+      <div
+        class="camera-placeholder"
+        *ngIf="!cameraStarted">
+
+        <span class="camera-placeholder-icon">
+          📷
+        </span>
+
+        <p>
+          {{ startingCamera ? 'Connecting to camera...' : 'Camera is not active' }}
+        </p>
+
       </div>
 
-      <div class="face-frame" *ngIf="cameraStarted"></div>
+      <!-- FACE POSITION FRAME -->
+      <div
+        class="face-frame"
+        *ngIf="cameraStarted">
+      </div>
+
+      <!-- CAMERA STATUS -->
+      <div
+        class="camera-live-label"
+        *ngIf="cameraStarted">
+
+        <span class="live-dot"></span>
+        CAMERA ACTIVE
+
+      </div>
 
     </div>
 
+    <!-- HIDDEN CANVAS FOR FACE CAPTURE -->
     <canvas #canvas hidden></canvas>
 
+    <!-- INSTRUCTIONS -->
     <div class="instructions">
-      <p>✓ Look directly at the camera</p>
-      <p>✓ Ensure proper lighting</p>
-      <p>✓ Remove anything covering your face</p>
+
+      <p>
+        <span>✓</span>
+        Look directly at the camera
+      </p>
+
+      <p>
+        <span>✓</span>
+        Ensure proper lighting
+      </p>
+
+      <p>
+        <span>✓</span>
+        Remove anything covering your face
+      </p>
+
     </div>
 
-    <div class="error" *ngIf="errorMessage">
+    <!-- ERROR MESSAGE -->
+    <div
+      class="error"
+      *ngIf="errorMessage">
+
+      <span>⚠</span>
       {{ errorMessage }}
+
     </div>
 
-    <div class="status" *ngIf="message">
+    <!-- STATUS MESSAGE -->
+    <div
+      class="status"
+      *ngIf="message">
+
       {{ message }}
+
     </div>
 
+    <!-- START CAMERA BUTTON -->
     <button
+      type="button"
+      class="start-camera-btn"
       *ngIf="!cameraStarted"
       (click)="startCamera()"
-      [disabled]="loading">
-      Start Camera
+      [disabled]="startingCamera || loading">
+
+      <ng-container *ngIf="!startingCamera">
+        <span>📷</span>
+        Start Camera
+      </ng-container>
+
+      <ng-container *ngIf="startingCamera">
+        Opening Camera...
+      </ng-container>
+
     </button>
 
+    <!-- VERIFY FACE BUTTON -->
     <button
+      type="button"
+      class="verify-btn"
       *ngIf="cameraStarted"
       (click)="captureAndRecognize()"
       [disabled]="loading">
-      {{ loading ? 'Recognizing...' : 'Verify My Face →' }}
+
+      {{
+        loading
+          ? 'Recognizing...'
+          : 'Verify My Face →'
+      }}
+
     </button>
 
+    <!-- STOP CAMERA BUTTON -->
     <button
-      *ngIf="cameraStarted"
+      type="button"
       class="stop-btn"
+      *ngIf="cameraStarted"
       (click)="stopCamera()"
       [disabled]="loading">
+
       Stop Camera
+
     </button>
 
+    <!-- STUDENT REGISTRATION -->
     <div class="register-link">
+
       New student?
-      <a routerLink="/student/register">Register First</a>
+
+      <a routerLink="/student/register">
+        Register First
+      </a>
+
     </div>
 
+    <!-- PRIVACY INFORMATION -->
     <div class="privacy-note">
+
+      <span>🔒</span>
+
       Your camera is used for student identity verification.
       It is not used for continuous recording.
+
     </div>
 
   </div>
+
 </div>

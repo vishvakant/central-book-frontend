@@ -9,15 +9,65 @@ import {
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
-
-import { AuthService, StudentDetails } from '../../core/services/auth.service';
+import { firstValueFrom } from 'rxjs';
+import { HttpErrorResponse } from '@angular/common/http';
 
 import {
-  LibraryDemoService,
-  LibraryBook,
-  BookRequest,
-  IssuedBook
-} from '../../core/services/library-demo.service';
+  AuthService,
+  StudentDetails
+} from '../../core/services/auth.service';
+
+import {
+  StudentLibraryApiService,
+  StudentLibraryBook,
+  StudentBookRequest,
+  StudentIssuedBook,
+  StudentLibraryHistory,
+  StudentLibraryNotification
+} from '../../core/services/student-library-api.service';
+
+// ==========================================
+// DASHBOARD VIEW INTERFACES
+// ==========================================
+
+interface DashboardBook {
+  id: number;
+  title: string;
+  author: string;
+  category: string;
+  isbn: string;
+  availableCopies: number;
+  totalCopies: number;
+  cover: string;
+}
+
+interface DashboardRequest {
+  id: number;
+  bookId: number;
+  bookTitle: string;
+  requestDate: string;
+  status: string;
+}
+
+interface DashboardIssuedBook {
+  id: number;
+  bookId: number;
+  bookTitle: string;
+  issueDate: string;
+  returnDate: string;
+  dueDate: string;
+  status: string;
+}
+
+interface DashboardHistory {
+  id: number;
+  bookTitle: string;
+  issueDate: string;
+  returnDate: string;
+  status: string;
+  action: string;
+  actionDate: string;
+}
 
 @Component({
   selector: 'app-student-dashboard',
@@ -28,36 +78,87 @@ import {
 })
 export class StudentDashboard implements OnInit, OnDestroy {
 
+  // ==========================================
+  // STUDENT DETAILS
+  // ==========================================
+
   student: StudentDetails | null = null;
+
   activePage = 'Dashboard';
 
-  books: LibraryBook[] = [];
-  requests: BookRequest[] = [];
-  issuedBooks: IssuedBook[] = [];
-  history: IssuedBook[] = [];
+  // ==========================================
+  // LIBRARY DATA
+  // ==========================================
+
+  books: DashboardBook[] = [];
+
+  requests: DashboardRequest[] = [];
+
+  issuedBooks: DashboardIssuedBook[] = [];
+
+  history: DashboardHistory[] = [];
+
+  notificationItems: StudentLibraryNotification[] = [];
+
+  // ==========================================
+  // LOADING STATES
+  // ==========================================
+
+  loadingBooks = false;
+
+  loadingRequests = false;
+
+  loadingIssuedBooks = false;
+
+  loadingHistory = false;
+
+  loadingNotifications = false;
+
+  // ==========================================
+  // BOOK SEARCH AND FILTER
+  // ==========================================
 
   searchText = '';
+
   selectedCategory = 'All Categories';
+
   availabilityFilter = 'all';
+
   sortBy = 'title';
 
+  // ==========================================
+  // BOOK SELECTION
+  // ==========================================
+
   selectedBookIds: number[] = [];
+
+  // ==========================================
+  // PROFILE PHOTO
+  // ==========================================
+
   photoPreview = '';
 
+  // ==========================================
+  // MESSAGES
+  // ==========================================
+
   message = '';
+
   messageType: 'success' | 'error' = 'success';
+
   sendingRequest = false;
 
-  // Timers
-  private navigationTimer?: ReturnType<typeof setTimeout>;
+  // ==========================================
+  // TIMERS
+  // ==========================================
+
   private inactivityTimer?: ReturnType<typeof setTimeout>;
 
-  // Timer settings
-  private readonly INACTIVITY_LIMIT = 10000;
-  private readonly REQUEST_LOGOUT_DELAY = 5000;
+  private readonly INACTIVITY_LIMIT = 15 * 1000;
 
-  // Prevent activity from restarting timer during request logout
-  private requestLogoutPending = false;
+  // ==========================================
+  // SIDEBAR MENU
+  // ==========================================
 
   menuItems = [
     'Dashboard',
@@ -70,10 +171,14 @@ export class StudentDashboard implements OnInit, OnDestroy {
     'Notifications'
   ];
 
+  // ==========================================
+  // CONSTRUCTOR
+  // ==========================================
+
   constructor(
     private auth: AuthService,
     private router: Router,
-    public library: LibraryDemoService
+    private studentApi: StudentLibraryApiService
   ) {}
 
   // ==========================================
@@ -84,7 +189,7 @@ export class StudentDashboard implements OnInit, OnDestroy {
 
     if (
       !this.auth.isLoggedIn() ||
-      this.auth.getRole() !== 'STUDENT'
+      this.auth.getUserRole() !== 'STUDENT'
     ) {
       this.redirectToLogin();
       return;
@@ -93,21 +198,17 @@ export class StudentDashboard implements OnInit, OnDestroy {
     this.student = this.auth.getStudent();
 
     if (!this.student) {
-      this.student = {
-        studentName: 'Demo Student',
-        mobileNumber: '9876543210',
-        department: 'Computer Science',
-        studentClass: 'TY BCS',
-        email: 'student@example.com'
-      };
+      this.redirectToLogin();
+      return;
     }
 
     this.photoPreview =
-      localStorage.getItem('studentProfilePhoto') || '';
+      this.student.photo ||
+      localStorage.getItem('studentProfilePhoto') ||
+      '';
 
     this.refreshData();
 
-    // Start 10-second inactivity timer
     this.resetInactivityTimer();
   }
 
@@ -123,10 +224,6 @@ export class StudentDashboard implements OnInit, OnDestroy {
   @HostListener('document:wheel')
   handleUserActivity(): void {
 
-    if (this.requestLogoutPending) {
-      return;
-    }
-
     if (!this.auth.isLoggedIn()) {
       return;
     }
@@ -140,17 +237,16 @@ export class StudentDashboard implements OnInit, OnDestroy {
 
   private resetInactivityTimer(): void {
 
-    if (this.requestLogoutPending) {
-      return;
-    }
-
     if (this.inactivityTimer) {
       clearTimeout(this.inactivityTimer);
     }
 
     this.inactivityTimer = setTimeout(() => {
 
-      this.message = 'You were logged out due to inactivity.';
+      this.showMessage(
+        'Your session expired due to inactivity. Please login again.',
+        'error'
+      );
 
       this.logoutAndRedirect();
 
@@ -167,11 +263,6 @@ export class StudentDashboard implements OnInit, OnDestroy {
       clearTimeout(this.inactivityTimer);
       this.inactivityTimer = undefined;
     }
-
-    if (this.navigationTimer) {
-      clearTimeout(this.navigationTimer);
-      this.navigationTimer = undefined;
-    }
   }
 
   // ==========================================
@@ -182,8 +273,6 @@ export class StudentDashboard implements OnInit, OnDestroy {
 
     this.clearAllTimers();
 
-    this.requestLogoutPending = true;
-
     this.auth.logout();
 
     this.router.navigate(
@@ -191,6 +280,10 @@ export class StudentDashboard implements OnInit, OnDestroy {
       { replaceUrl: true }
     );
   }
+
+  // ==========================================
+  // REDIRECT TO LOGIN
+  // ==========================================
 
   private redirectToLogin(): void {
 
@@ -203,33 +296,175 @@ export class StudentDashboard implements OnInit, OnDestroy {
   }
 
   // ==========================================
-  // DESTROY
+  // COMPONENT DESTROY
   // ==========================================
 
   ngOnDestroy(): void {
+
     this.clearAllTimers();
   }
 
   // ==========================================
-  // STUDENT DETAILS
+  // STUDENT NAME
   // ==========================================
 
   get studentName(): string {
-    return this.student?.studentName ||
+
+    return (
+      this.student?.studentName ||
       this.student?.name ||
-      'Student';
+      'Student'
+    );
   }
 
+  // ==========================================
+  // STUDENT MOBILE NUMBER
+  // ==========================================
+
   get mobileNumber(): string {
+
     return this.student?.mobileNumber || '';
   }
 
+  // ==========================================
+  // STUDENT DEPARTMENT
+  // ==========================================
+
   get department(): string {
+
     return this.student?.department || 'Not available';
   }
 
+  // ==========================================
+  // STUDENT CLASS
+  // ==========================================
+
   get studentClass(): string {
+
     return this.student?.studentClass || 'Not available';
+  }
+
+  // ==========================================
+  // STATUS CONVERSION
+  // ==========================================
+
+  private formatStatus(status: string): string {
+
+    const statusMap: Record<string, string> = {
+      PENDING: 'Pending',
+      APPROVED: 'Approved',
+      REJECTED: 'Rejected',
+      ISSUED: 'Issued',
+      RETURN_REQUESTED: 'Return Requested',
+      RETURNED: 'Returned',
+      OVERDUE: 'Overdue'
+    };
+
+    return statusMap[status] || status;
+  }
+
+  // ==========================================
+  // DATE FORMATTING
+  // ==========================================
+
+  private formatDate(value: string | Date | null): string {
+
+    if (!value) {
+      return '-';
+    }
+
+    const date = new Date(value);
+
+    if (Number.isNaN(date.getTime())) {
+      return '-';
+    }
+
+    return date.toLocaleDateString('en-IN', {
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric'
+    });
+  }
+
+  // ==========================================
+  // BOOK DATA MAPPING
+  // ==========================================
+
+  private mapBook(book: StudentLibraryBook): DashboardBook {
+
+    return {
+      id: book.id,
+      title: book.title,
+      author: book.author || '',
+      category: book.category || '',
+      isbn: book.isbn || '',
+      availableCopies: book.availableCopies,
+      totalCopies: book.totalCopies,
+      cover: book.cover || '📘'
+    };
+  }
+
+  // ==========================================
+  // REQUEST DATA MAPPING
+  // ==========================================
+
+  private mapRequest(
+    request: StudentBookRequest
+  ): DashboardRequest {
+
+    return {
+      id: request.id,
+      bookId: request.bookId,
+      bookTitle: request.book?.title || 'Unknown Book',
+      requestDate: this.formatDate(request.requestDate),
+      status: this.formatStatus(request.status)
+    };
+  }
+
+  // ==========================================
+  // ISSUED BOOK DATA MAPPING
+  // ==========================================
+
+  private mapIssuedBook(
+    item: StudentIssuedBook
+  ): DashboardIssuedBook {
+
+    return {
+      id: item.id,
+      bookId: item.bookId,
+      bookTitle: item.book?.title || 'Unknown Book',
+      issueDate: this.formatDate(item.issueDate),
+      dueDate: this.formatDate(item.dueDate),
+
+      // Existing HTML uses returnDate for its date column.
+      // We will correct the HTML to use dueDate separately.
+      returnDate: this.formatDate(item.dueDate),
+
+      status: this.formatStatus(item.status)
+    };
+  }
+
+  // ==========================================
+  // HISTORY DATA MAPPING
+  // ==========================================
+
+  private mapHistory(
+    item: StudentLibraryHistory
+  ): DashboardHistory {
+
+    const action = item.action || '';
+
+    const isReturn = action.toUpperCase().includes('RETURN');
+
+    return {
+      id: item.id,
+      bookTitle: item.book?.title || 'Unknown Book',
+      issueDate: isReturn ? '-' : this.formatDate(item.actionDate),
+      returnDate: isReturn ? this.formatDate(item.actionDate) : '-',
+      status: isReturn ? 'Returned' : action,
+      action,
+      actionDate: this.formatDate(item.actionDate)
+    };
   }
 
   // ==========================================
@@ -252,7 +487,7 @@ export class StudentDashboard implements OnInit, OnDestroy {
   // FILTERED BOOKS
   // ==========================================
 
-  get filteredBooks(): LibraryBook[] {
+  get filteredBooks(): DashboardBook[] {
 
     const search = this.searchText.trim().toLowerCase();
 
@@ -308,49 +543,71 @@ export class StudentDashboard implements OnInit, OnDestroy {
   }
 
   // ==========================================
-  // SELECTED BOOKS
+  // SELECTED BOOK COUNT
   // ==========================================
 
   get selectedCount(): number {
+
     return this.selectedBookIds.length;
   }
 
-  get selectedBooks(): LibraryBook[] {
+  // ==========================================
+  // SELECTED BOOKS
+  // ==========================================
+
+  get selectedBooks(): DashboardBook[] {
+
     return this.books.filter(book =>
       this.selectedBookIds.includes(book.id)
     );
   }
 
   // ==========================================
-  // REQUESTS
+  // PENDING REQUESTS
   // ==========================================
 
-  get pendingRequests(): BookRequest[] {
+  get pendingRequests(): DashboardRequest[] {
+
     return this.requests.filter(request =>
       request.status === 'Pending'
     );
   }
 
   // ==========================================
-  // ISSUED BOOKS
+  // ACTIVE ISSUED BOOKS
   // ==========================================
 
-  get activeIssuedBooks(): IssuedBook[] {
+  get activeIssuedBooks(): DashboardIssuedBook[] {
 
     return this.issuedBooks.filter(book =>
-      ['Issued', 'Overdue', 'Return Requested']
-        .includes(book.status)
+      [
+        'Issued',
+        'Overdue',
+        'Return Requested'
+      ].includes(book.status)
     );
   }
 
-  get returnRequests(): IssuedBook[] {
+  // ==========================================
+  // RETURN REQUESTS
+  // ==========================================
+
+  get returnRequests(): DashboardIssuedBook[] {
+
     return this.issuedBooks.filter(book =>
       book.status === 'Return Requested'
     );
   }
 
-  get returnedBooks(): IssuedBook[] {
-    return this.history;
+  // ==========================================
+  // RETURNED BOOKS
+  // ==========================================
+
+  get returnedBooks(): DashboardHistory[] {
+
+    return this.history.filter(item =>
+      item.action.toUpperCase().includes('RETURN')
+    );
   }
 
   // ==========================================
@@ -359,63 +616,206 @@ export class StudentDashboard implements OnInit, OnDestroy {
 
   get notifications(): string[] {
 
-    const messages: string[] = [];
-
-    this.requests.forEach(request => {
-
-      if (request.status === 'Issued') {
-
-        messages.push(
-          `${request.bookTitle}: Your request was approved and the book was issued.`
-        );
-
-      } else if (request.status === 'Rejected') {
-
-        messages.push(
-          `${request.bookTitle}: Your book request was rejected.`
-        );
-
-      }
-
-    });
-
-    this.issuedBooks.forEach(book => {
-
-      if (book.status === 'Return Requested') {
-
-        messages.push(
-          `${book.bookTitle}: Your return request is waiting for librarian approval.`
-        );
-
-      } else if (book.status === 'Overdue') {
-
-        messages.push(
-          `${book.bookTitle}: This book is overdue. Please return it.`
-        );
-
-      }
-
-    });
-
-    return messages;
+    return this.notificationItems.map(item =>
+      `${item.title}: ${item.message}`
+    );
   }
 
   // ==========================================
-  // REFRESH DATA
+  // REFRESH ALL LIBRARY DATA
   // ==========================================
 
   refreshData(): void {
 
-    this.books = this.library.getBooks();
+    this.loadBooks();
+    this.loadRequests();
+    this.loadIssuedBooks();
+    this.loadHistory();
+    this.loadNotifications();
+  }
 
-    this.requests =
-      this.library.getStudentRequests(this.mobileNumber);
+  // ==========================================
+  // LOAD AVAILABLE BOOKS
+  // ==========================================
 
-    this.issuedBooks =
-      this.library.getStudentIssuedBooks(this.mobileNumber);
+  loadBooks(): void {
 
-    this.history =
-      this.library.getStudentHistory(this.mobileNumber);
+    this.loadingBooks = true;
+
+    this.studentApi.getBooks().subscribe({
+
+      next: response => {
+
+        this.books = (response.books || [])
+          .map(book => this.mapBook(book));
+
+        this.loadingBooks = false;
+
+      },
+
+      error: error => {
+
+        this.loadingBooks = false;
+
+        this.showMessage(
+          this.getErrorMessage(error, 'Unable to load available books.'),
+          'error'
+        );
+      }
+    });
+  }
+
+  // ==========================================
+  // LOAD MY REQUESTS
+  // ==========================================
+
+  loadRequests(): void {
+
+    this.loadingRequests = true;
+
+    this.studentApi.getMyRequests().subscribe({
+
+      next: response => {
+
+        this.requests = (response.requests || [])
+          .map(item => this.mapRequest(item));
+
+        this.loadingRequests = false;
+
+      },
+
+      error: error => {
+
+        this.loadingRequests = false;
+
+        this.showMessage(
+          this.getErrorMessage(error, 'Unable to load book requests.'),
+          'error'
+        );
+      }
+    });
+  }
+
+  // ==========================================
+  // LOAD ISSUED BOOKS
+  // ==========================================
+
+  loadIssuedBooks(): void {
+
+    this.loadingIssuedBooks = true;
+
+    this.studentApi.getMyIssuedBooks().subscribe({
+
+      next: response => {
+
+        this.issuedBooks = (response.issuedBooks || [])
+          .map(item => this.mapIssuedBook(item));
+
+        this.loadingIssuedBooks = false;
+
+      },
+
+      error: error => {
+
+        this.loadingIssuedBooks = false;
+
+        this.showMessage(
+          this.getErrorMessage(error, 'Unable to load issued books.'),
+          'error'
+        );
+      }
+    });
+  }
+
+  // ==========================================
+  // LOAD HISTORY
+  // ==========================================
+
+  loadHistory(): void {
+
+    this.loadingHistory = true;
+
+    this.studentApi.getMyHistory().subscribe({
+
+      next: response => {
+
+        this.history = (response.history || [])
+          .map(item => this.mapHistory(item));
+
+        this.loadingHistory = false;
+
+      },
+
+      error: error => {
+
+        this.loadingHistory = false;
+
+        this.showMessage(
+          this.getErrorMessage(error, 'Unable to load library history.'),
+          'error'
+        );
+      }
+    });
+  }
+
+  // ==========================================
+  // LOAD NOTIFICATIONS
+  // ==========================================
+
+  loadNotifications(): void {
+
+    this.loadingNotifications = true;
+
+    this.studentApi.getNotifications().subscribe({
+
+      next: response => {
+
+        this.notificationItems = response.notifications || [];
+
+        this.loadingNotifications = false;
+
+      },
+
+      error: error => {
+
+        this.loadingNotifications = false;
+
+        this.showMessage(
+          this.getErrorMessage(error, 'Unable to load notifications.'),
+          'error'
+        );
+      }
+    });
+  }
+
+  // ==========================================
+  // MARK NOTIFICATION AS READ
+  // ==========================================
+
+  markNotificationRead(id: number): void {
+
+    this.studentApi.markNotificationRead(id).subscribe({
+
+      next: () => {
+
+        const notification = this.notificationItems.find(
+          item => item.id === id
+        );
+
+        if (notification) {
+          notification.isRead = true;
+        }
+
+      },
+
+      error: error => {
+
+        this.showMessage(
+          this.getErrorMessage(error, 'Unable to update notification.'),
+          'error'
+        );
+      }
+    });
   }
 
   // ==========================================
@@ -435,6 +835,10 @@ export class StudentDashboard implements OnInit, OnDestroy {
     this.refreshData();
   }
 
+  // ==========================================
+  // CLEAR SEARCH
+  // ==========================================
+
   clearSearch(): void {
 
     this.searchText = '';
@@ -451,7 +855,7 @@ export class StudentDashboard implements OnInit, OnDestroy {
   // ==========================================
 
   toggleBookSelection(
-    book: LibraryBook,
+    book: DashboardBook,
     checked: boolean
   ): void {
 
@@ -476,21 +880,25 @@ export class StudentDashboard implements OnInit, OnDestroy {
 
       this.selectedBookIds =
         this.selectedBookIds.filter(id => id !== book.id);
-
     }
   }
 
+  // ==========================================
+  // CHECK BOOK SELECTION
+  // ==========================================
+
   isBookSelected(bookId: number): boolean {
+
     return this.selectedBookIds.includes(bookId);
   }
 
   // ==========================================
-  // SEND BOOK REQUEST
+  // SEND SELECTED BOOK REQUESTS
   // ==========================================
 
-  sendSelectedRequests(): void {
+  async sendSelectedRequests(): Promise<void> {
 
-    if (this.sendingRequest || this.requestLogoutPending) {
+    if (this.sendingRequest) {
       return;
     }
 
@@ -504,13 +912,15 @@ export class StudentDashboard implements OnInit, OnDestroy {
       return;
     }
 
+    this.sendingRequest = true;
+
+    const selectedIds = [...this.selectedBookIds];
+
     let successCount = 0;
 
     const errors: string[] = [];
 
-    this.sendingRequest = true;
-
-    for (const bookId of [...this.selectedBookIds]) {
+    for (const bookId of selectedIds) {
 
       const book = this.books.find(item =>
         item.id === bookId
@@ -527,71 +937,55 @@ export class StudentDashboard implements OnInit, OnDestroy {
 
       try {
 
-        this.library.requestBook(
-          this.studentName,
-          this.mobileNumber,
-          bookId
+        const response = await firstValueFrom(
+          this.studentApi.sendBookRequest(bookId)
         );
 
-        successCount++;
+        if (response.success) {
+          successCount++;
+        } else {
+          errors.push(
+            response.message || `Request failed for ${book.title}.`
+          );
+        }
 
       } catch (error) {
 
         errors.push(
-          error instanceof Error
-            ? error.message
-            : 'Request failed.'
+          this.getErrorMessage(
+            error,
+            `Request failed for ${book.title}.`
+          )
         );
-
       }
     }
 
     this.selectedBookIds = [];
 
+    this.sendingRequest = false;
+
     this.refreshData();
 
-    // All requests successfully submitted
     if (successCount > 0 && errors.length === 0) {
 
-      this.requestLogoutPending = true;
-
-      // Stop inactivity timer
-      if (this.inactivityTimer) {
-        clearTimeout(this.inactivityTimer);
-        this.inactivityTimer = undefined;
-      }
-
       this.showMessage(
-        `✓ Successfully sent ${successCount} book request(s) to the librarian! You will be redirected to Student Login in 5 seconds.`,
+        `Successfully sent ${successCount} book request(s) to the librarian!`,
         'success'
       );
 
-      // Automatically logout after 5 seconds
-      this.navigationTimer = setTimeout(() => {
-
-        this.logoutAndRedirect();
-
-      }, this.REQUEST_LOGOUT_DELAY);
-
     } else if (successCount > 0) {
 
-      this.sendingRequest = false;
-
       this.showMessage(
-        `${successCount} request(s) sent. ${errors.join(' ')}`,
+        `${successCount} request(s) sent successfully. ${errors.join(' ')}`,
         'error'
       );
 
     } else {
 
-      this.sendingRequest = false;
-
       this.showMessage(
-        errors.join(' ') ||
-        'Unable to send book request.',
+        errors.join(' ') || 'Unable to send book request.',
         'error'
       );
-
     }
   }
 
@@ -599,29 +993,33 @@ export class StudentDashboard implements OnInit, OnDestroy {
   // RETURN BOOK REQUEST
   // ==========================================
 
-  sendReturnRequest(book: IssuedBook): void {
+  sendReturnRequest(book: DashboardIssuedBook): void {
 
-    try {
+    this.studentApi.requestReturn(book.id).subscribe({
 
-      this.library.requestReturn(book.id);
+      next: response => {
 
-      this.refreshData();
+        if (response.success) {
 
-      this.showMessage(
-        'Return request sent successfully to the librarian.',
-        'success'
-      );
+          this.refreshData();
 
-    } catch (error) {
+          this.showMessage(
+            response.message ||
+            'Return request sent successfully to the librarian.',
+            'success'
+          );
 
-      this.showMessage(
-        error instanceof Error
-          ? error.message
-          : 'Unable to submit return request.',
-        'error'
-      );
+        }
+      },
 
-    }
+      error: error => {
+
+        this.showMessage(
+          this.getErrorMessage(error, 'Unable to submit return request.'),
+          'error'
+        );
+      }
+    });
   }
 
   // ==========================================
@@ -634,11 +1032,16 @@ export class StudentDashboard implements OnInit, OnDestroy {
 
     const file = input.files?.[0];
 
-    if (!file) return;
+    if (!file) {
+      return;
+    }
 
     if (
-      !['image/jpeg', 'image/png', 'image/webp']
-        .includes(file.type)
+      ![
+        'image/jpeg',
+        'image/png',
+        'image/webp'
+      ].includes(file.type)
     ) {
 
       this.showMessage(
@@ -686,10 +1089,31 @@ export class StudentDashboard implements OnInit, OnDestroy {
         'Unable to read the selected photo.',
         'error'
       );
-
     };
 
     reader.readAsDataURL(file);
+  }
+
+  // ==========================================
+  // ERROR MESSAGE HELPER
+  // ==========================================
+
+  private getErrorMessage(
+    error: unknown,
+    fallback: string
+  ): string {
+
+    if (error instanceof HttpErrorResponse) {
+
+      return error.error?.message || fallback;
+    }
+
+    if (error instanceof Error) {
+
+      return error.message;
+    }
+
+    return fallback;
   }
 
   // ==========================================
@@ -711,7 +1135,9 @@ export class StudentDashboard implements OnInit, OnDestroy {
   // ==========================================
 
   logout(): void {
+
     this.logoutAndRedirect();
   }
 
 }
+

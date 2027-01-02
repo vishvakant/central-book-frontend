@@ -49,7 +49,6 @@ export class StudentRegister implements OnDestroy {
   registrationCompleted = false;
   approvalRequested = false;
 
-  // True when OTP email was successfully sent.
   otpEmailSent = true;
 
   loading = false;
@@ -70,6 +69,10 @@ export class StudentRegister implements OnDestroy {
   // ======================================
 
   checkRegistration(): void {
+
+    if (this.loading) {
+      return;
+    }
 
     this.message = '';
     this.errorMessage = '';
@@ -110,6 +113,7 @@ export class StudentRegister implements OnDestroy {
 
         if (status === 'PENDING') {
 
+          this.showCamera = false;
           this.showOtp = true;
           this.otpEmailSent = true;
 
@@ -129,6 +133,7 @@ export class StudentRegister implements OnDestroy {
 
         if (status === 'NOT_REGISTERED') {
 
+          this.showOtp = false;
           this.showCamera = true;
 
           this.message =
@@ -158,6 +163,10 @@ export class StudentRegister implements OnDestroy {
 
   async startCamera(): Promise<void> {
 
+    if (this.loading || this.cameraStarted) {
+      return;
+    }
+
     this.errorMessage = '';
 
     try {
@@ -184,6 +193,8 @@ export class StudentRegister implements OnDestroy {
 
     } catch (error) {
 
+      this.stopCamera();
+
       this.errorMessage =
         'Unable to access camera. Please allow camera permission.';
     }
@@ -194,6 +205,11 @@ export class StudentRegister implements OnDestroy {
   // ======================================
 
   captureAndRegister(): void {
+
+    // Prevent duplicate registration requests.
+    if (this.loading) {
+      return;
+    }
 
     this.errorMessage = '';
     this.message = '';
@@ -235,16 +251,21 @@ export class StudentRegister implements OnDestroy {
       canvasElement.height
     );
 
+    // Set loading BEFORE asynchronous toBlob().
+    this.loading = true;
+
     canvasElement.toBlob((blob) => {
 
       if (!blob) {
 
+        this.loading = false;
         this.errorMessage = 'Image capture failed.';
         return;
       }
 
       if (blob.size > 5 * 1024 * 1024) {
 
+        this.loading = false;
         this.errorMessage = 'Image size must be below 5 MB.';
         return;
       }
@@ -282,8 +303,6 @@ export class StudentRegister implements OnDestroy {
         'student-registration.jpg'
       );
 
-      this.loading = true;
-
       this.http.post<any>(
         `${this.API}/face`,
         formData
@@ -302,7 +321,6 @@ export class StudentRegister implements OnDestroy {
 
           this.emailHint = response.emailHint || '';
 
-          // Backend returns false when OTP email fails.
           this.otpEmailSent = response.emailSent !== false;
 
           this.message =
@@ -336,6 +354,10 @@ export class StudentRegister implements OnDestroy {
 
   verifyOtp(): void {
 
+    if (this.loading) {
+      return;
+    }
+
     this.errorMessage = '';
     this.message = '';
 
@@ -347,7 +369,7 @@ export class StudentRegister implements OnDestroy {
       return;
     }
 
-    if (!/^\d{6}$/.test(this.otp)) {
+    if (!/^\d{6}$/.test(this.otp.trim())) {
 
       this.errorMessage = 'Please enter a valid 6-digit OTP.';
       return;
@@ -394,6 +416,10 @@ export class StudentRegister implements OnDestroy {
 
   resendOtp(): void {
 
+    if (this.loading) {
+      return;
+    }
+
     this.errorMessage = '';
     this.message = '';
 
@@ -432,7 +458,6 @@ export class StudentRegister implements OnDestroy {
 
         const retryAfter = error.error?.retryAfter;
 
-        // Backend returns 502 if OTP email delivery fails.
         if (error.status === 502) {
           this.otpEmailSent = false;
         }
@@ -450,6 +475,10 @@ export class StudentRegister implements OnDestroy {
   // ======================================
 
   requestLibrarianApproval(): void {
+
+    if (this.loading) {
+      return;
+    }
 
     this.errorMessage = '';
     this.message = '';
@@ -503,6 +532,10 @@ export class StudentRegister implements OnDestroy {
       this.stream.getTracks().forEach(track => track.stop());
 
       this.stream = undefined;
+    }
+
+    if (this.video?.nativeElement) {
+      this.video.nativeElement.srcObject = null;
     }
 
     this.cameraStarted = false;

@@ -6,6 +6,7 @@
   justify-content: center;
   align-items: center;
   padding: 35px 15px;
+  position: relative;
 }
 
 .back-home {
@@ -14,9 +15,12 @@
   left: 30px;
   color: white;
   text-decoration: none;
+  z-index: 5;
 }
 
 .student-card {
+  position: relative;
+  z-index: 2;
   width: 100%;
   max-width: 470px;
   padding: 35px;
@@ -62,6 +66,7 @@
 }
 
 .camera-container video {
+  display: block;
   width: 100%;
   height: 100%;
   object-fit: cover;
@@ -77,6 +82,7 @@
   display: flex;
   flex-direction: column;
   justify-content: center;
+  align-items: center;
   color: white;
 }
 
@@ -104,6 +110,9 @@
 }
 
 .student-card button {
+  position: relative;
+  z-index: 3;
+  pointer-events: auto;
   width: 100%;
   padding: 14px;
   margin-top: 10px;
@@ -115,12 +124,21 @@
   cursor: pointer;
 }
 
+.student-card button:hover:not(:disabled) {
+  background: #681529;
+}
+
 .student-card button:disabled {
-  opacity: .6;
+  opacity: 0.6;
+  cursor: not-allowed;
 }
 
 .student-card .stop-btn {
   background: #777;
+}
+
+.student-card .stop-btn:hover:not(:disabled) {
+  background: #555;
 }
 
 .error {
@@ -132,15 +150,10 @@
 .status {
   color: #a47720;
   font-weight: 700;
+  margin: 12px 0;
 }
 
-.privacy-note {
-  color: #999;
-  font-size: 11px;
-  margin-top: 22px;
-  line-height: 1.5;
-}
-     .register-link {
+.register-link {
   margin-top: 20px;
   color: #777;
   font-size: 14px;
@@ -155,4 +168,24 @@
 
 .register-link a:hover {
   text-decoration: underline;
+}
+
+.privacy-note {
+  color: #999;
+  font-size: 11px;
+  margin-top: 22px;
+  line-height: 1.5;
+}
+
+@media (max-width: 520px) {
+
+  .student-card {
+    padding: 25px 20px;
+  }
+
+  .back-home {
+    top: 12px;
+    left: 15px;
+  }
+
 }

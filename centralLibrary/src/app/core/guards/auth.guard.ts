@@ -14,7 +14,7 @@ export const authGuard: CanActivateFn = (route) => {
 
   const requiredRole = route.data['role'];
 
-  if (auth.getRole() !== requiredRole) {
+  if (auth.getUserRole() !== requiredRole) {
     return router.createUrlTree(['/']);
   }
 

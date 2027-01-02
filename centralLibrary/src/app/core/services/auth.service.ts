@@ -22,14 +22,7 @@ export interface AuthResponse {
   role?: string;
   student?: StudentDetails;
   librarian?: LibrarianDetails;
-}
-
-export interface LibrarianDetails {
-  id: number;
-  fullName: string;
-  email: string;
-  mobileNumber: string | null;
-  role: string;
+  user?: any;
 }
 
 export interface StudentDetails {
@@ -41,29 +34,51 @@ export interface StudentDetails {
   department?: string;
   studentClass?: string;
   role?: string;
+  photo?: string | null;
+
   [key: string]: unknown;
 }
 
-export interface PendingFaceRegistration {
-  id: number;
-  studentName: string;
-  email: string;
-  mobileNumber: string;
-  department: string;
-  studentClass: string;
-  createdAt: string;
-  faceRegistrationStatus: string;
+export interface LibrarianDetails {
+  id?: number;
+  name?: string;
+  fullName?: string;
+  email?: string;
+  mobileNumber?: string;
+  role?: string;
+
+  [key: string]: unknown;
 }
 
-export interface PendingFaceRegistrationsResponse {
+// ======================================
+// PENDING FACE REGISTRATION INTERFACE
+// ======================================
+
+export interface PendingFaceRegistration {
+  id: number;
+  studentName?: string;
+  name?: string;
+  email?: string | null;
+  mobileNumber?: string | null;
+  department?: string | null;
+  studentClass?: string | null;
+  photo?: string | null;
+  faceRegistrationStatus?: string;
+  createdAt?: string;
+}
+
+export interface FaceRegistrationListResponse {
   success: boolean;
-  count: number;
+  message?: string;
+  count?: number;
   students: PendingFaceRegistration[];
 }
 
 export interface FaceRegistrationActionResponse {
   success: boolean;
+  status?: string;
   message: string;
+  student?: PendingFaceRegistration;
 }
 
 // ======================================
@@ -75,64 +90,123 @@ export interface FaceRegistrationActionResponse {
 })
 export class AuthService {
 
+  private readonly API_URL = environment.apiUrl;
+
+  // Backend app.js:
+  // app.use('/api/auth', authRoutes);
+
+  private readonly LIBRARIAN_AUTH_API =
+    `${this.API_URL}/auth/librarian`;
+
+  // Backend app.js:
+  // app.use('/api/student-auth', studentAuthRoutes);
+
+  private readonly STUDENT_AUTH_API =
+    `${this.API_URL}/student-auth`;
+
+private readonly STUDENTS_API =
+  `${this.API_URL}/students/face-registrations`;
+
   private readonly TOKEN_KEY = 'authToken';
   private readonly ROLE_KEY = 'userRole';
   private readonly STUDENT_KEY = 'studentDetails';
-
-  private readonly AUTH_API = `${environment.apiUrl}/auth`;
-
-  private readonly STUDENT_AUTH_API =
-    `${environment.apiUrl}/student-auth`;
+  private readonly LIBRARIAN_KEY = 'librarianDetails';
 
   constructor(
-    private router: Router,
-    private http: HttpClient
+    private http: HttpClient,
+    private router: Router
   ) {}
 
   // ======================================
-  // SESSION CHECK
+  // LIBRARIAN LOGIN
   // ======================================
 
-  isLoggedIn(): boolean {
-    return !!localStorage.getItem(this.TOKEN_KEY);
-  }
+  librarianLogin(
+    identifier: string,
+    password: string
+  ): Observable<AuthResponse> {
 
-  getToken(): string | null {
-    return localStorage.getItem(this.TOKEN_KEY);
-  }
+    return this.http.post<AuthResponse>(
+      `${this.LIBRARIAN_AUTH_API}/login`,
+      {
+        identifier,
+        password
+      }
+    ).pipe(
+      tap(response => {
 
-  getRole(): string | null {
-    return localStorage.getItem(this.ROLE_KEY);
+        if (response?.token) {
+
+          const librarian =
+            response.librarian ||
+            response.user ||
+            {};
+
+          this.setSession(
+            response.token,
+            'LIBRARIAN',
+            {
+              ...librarian,
+              name: librarian.fullName || librarian.name,
+              role: 'LIBRARIAN'
+            }
+          );
+        }
+
+      })
+    );
   }
 
   // ======================================
-  // LIBRARIAN AUTH HEADERS
+  // STUDENT FACE LOGIN
   // ======================================
 
-  private getLibrarianHeaders(): HttpHeaders {
-    const token = this.getToken();
+  recognizeStudent(
+    photo: Blob
+  ): Observable<AuthResponse> {
 
-    return new HttpHeaders({
-      Authorization: `Bearer ${token || ''}`,
-      'Cache-Control': 'no-cache',
-      Pragma: 'no-cache'
-    });
+    const formData = new FormData();
+
+    formData.append(
+      'image',
+      photo,
+      'student-face.jpg'
+    );
+
+    return this.http.post<AuthResponse>(
+      `${this.STUDENT_AUTH_API}/face-login`,
+      formData
+    ).pipe(
+      tap(response => {
+
+        if (response?.token && response?.student) {
+
+          this.setSession(
+            response.token,
+            'STUDENT',
+            {
+              ...response.student,
+              role: 'STUDENT'
+            }
+          );
+
+        }
+
+      })
+    );
   }
 
   // ======================================
-  // PENDING FACE REGISTRATIONS
+  // GET PENDING FACE REGISTRATIONS
   // ======================================
 
   getPendingFaceRegistrations():
-    Observable<PendingFaceRegistrationsResponse> {
+    Observable<FaceRegistrationListResponse> {
 
-    return this.http.get<PendingFaceRegistrationsResponse>(
-      `${this.AUTH_API}/librarian/face-registrations/pending`,
+    return this.http.get<FaceRegistrationListResponse>(
+      `${this.STUDENTS_API}/pending`,
       {
-        headers: this.getLibrarianHeaders(),
-        params: {
-          _t: Date.now().toString()
-        }
+        headers: this.getAuthHeaders()
       }
     );
   }
@@ -146,10 +220,10 @@ export class AuthService {
   ): Observable<FaceRegistrationActionResponse> {
 
     return this.http.patch<FaceRegistrationActionResponse>(
-      `${this.AUTH_API}/librarian/face-registrations/${studentId}/approve`,
+      `${this.STUDENTS_API}/${studentId}/approve`,
       {},
       {
-        headers: this.getLibrarianHeaders()
+        headers: this.getAuthHeaders()
       }
     );
   }
@@ -163,35 +237,81 @@ export class AuthService {
   ): Observable<FaceRegistrationActionResponse> {
 
     return this.http.patch<FaceRegistrationActionResponse>(
-      `${this.AUTH_API}/librarian/face-registrations/${studentId}/reject`,
+      `${this.STUDENTS_API}/${studentId}/reject`,
       {},
       {
-        headers: this.getLibrarianHeaders()
+        headers: this.getAuthHeaders()
       }
     );
   }
 
   // ======================================
-  // SAVE SESSION
+  // SAVE LOGIN SESSION
   // ======================================
 
-  setSession(
+  private setSession(
     token: string,
     role: string,
-    student?: StudentDetails
+    userDetails?: StudentDetails | LibrarianDetails
   ): void {
 
-    localStorage.setItem(this.TOKEN_KEY, token);
-    localStorage.setItem(this.ROLE_KEY, role);
+    localStorage.setItem(
+      this.TOKEN_KEY,
+      token
+    );
 
-    if (student) {
+    localStorage.setItem(
+      this.ROLE_KEY,
+      role
+    );
+
+    if (role === 'STUDENT' && userDetails) {
+
       localStorage.setItem(
         this.STUDENT_KEY,
-        JSON.stringify(student)
+        JSON.stringify(userDetails)
       );
-    } else {
-      localStorage.removeItem(this.STUDENT_KEY);
+
+      localStorage.removeItem(
+        this.LIBRARIAN_KEY
+      );
+
     }
+
+    if (role === 'LIBRARIAN' && userDetails) {
+
+      localStorage.setItem(
+        this.LIBRARIAN_KEY,
+        JSON.stringify(userDetails)
+      );
+
+      localStorage.removeItem(
+        this.STUDENT_KEY
+      );
+
+    }
+  }
+
+  // ======================================
+  // GET TOKEN
+  // ======================================
+
+  getToken(): string | null {
+
+    return localStorage.getItem(
+      this.TOKEN_KEY
+    );
+  }
+
+  // ======================================
+  // GET USER ROLE
+  // ======================================
+
+  getUserRole(): string | null {
+
+    return localStorage.getItem(
+      this.ROLE_KEY
+    );
   }
 
   // ======================================
@@ -200,16 +320,24 @@ export class AuthService {
 
   getStudent(): StudentDetails | null {
 
-    const data = localStorage.getItem(this.STUDENT_KEY);
+    const studentData =
+      localStorage.getItem(this.STUDENT_KEY);
 
-    if (!data) {
+    if (!studentData) {
       return null;
     }
 
     try {
-      return JSON.parse(data) as StudentDetails;
-    } catch {
-      localStorage.removeItem(this.STUDENT_KEY);
+
+      return JSON.parse(studentData) as StudentDetails;
+
+    } catch (error) {
+
+      console.error(
+        'Unable to read student details:',
+        error
+      );
+
       return null;
     }
   }
@@ -220,129 +348,94 @@ export class AuthService {
 
   getLibrarian(): LibrarianDetails | null {
 
-    const data = localStorage.getItem('librarianDetails');
+    const librarianData =
+      localStorage.getItem(this.LIBRARIAN_KEY);
 
-    if (!data) {
+    if (!librarianData) {
       return null;
     }
 
     try {
-      return JSON.parse(data) as LibrarianDetails;
-    } catch {
-      localStorage.removeItem('librarianDetails');
+
+      return JSON.parse(librarianData) as LibrarianDetails;
+
+    } catch (error) {
+
+      console.error(
+        'Unable to read librarian details:',
+        error
+      );
+
       return null;
     }
   }
 
   // ======================================
-  // REAL LIBRARIAN LOGIN
+  // GET CURRENT USER
   // ======================================
 
-  librarianLogin(
-    identifier: string,
-    password: string
-  ): Observable<AuthResponse> {
+  getCurrentUser():
+    StudentDetails | LibrarianDetails | null {
 
-    if (!identifier.trim() || !password) {
-      return throwError(() => ({
-        error: {
-          message: 'Please enter email/mobile number and password.'
-        }
-      }));
+    const role = this.getUserRole();
+
+    if (role === 'STUDENT') {
+      return this.getStudent();
     }
 
-    return this.http.post<AuthResponse>(
-      `${this.AUTH_API}/librarian/login`,
-      {
-        identifier: identifier.trim(),
-        password
-      }
-    ).pipe(
-      tap(response => {
+    if (role === 'LIBRARIAN') {
+      return this.getLibrarian();
+    }
 
-        if (
-          !response.token ||
-          (
-            response.role !== 'LIBRARIAN' &&
-            response.librarian?.role !== 'LIBRARIAN'
-          )
-        ) {
-          throw new Error('Invalid librarian login response.');
-        }
+    return null;
+  }
 
-        this.setSession(
-          response.token,
-          'LIBRARIAN'
-        );
+  // ======================================
+  // CHECK LOGIN STATUS
+  // ======================================
 
-        if (response.librarian) {
-          localStorage.setItem(
-            'librarianDetails',
-            JSON.stringify(response.librarian)
-          );
-        }
-      })
+  isLoggedIn(): boolean {
+
+    return !!this.getToken();
+  }
+
+  // ======================================
+  // CHECK STUDENT LOGIN
+  // ======================================
+
+  isStudent(): boolean {
+
+    return (
+      this.isLoggedIn() &&
+      this.getUserRole() === 'STUDENT'
     );
   }
 
   // ======================================
-  // REAL STUDENT FACE LOGIN
+  // CHECK LIBRARIAN LOGIN
   // ======================================
 
-  recognizeStudent(
-    photo: Blob
-  ): Observable<AuthResponse> {
+  isLibrarian(): boolean {
 
-    if (!photo || photo.size === 0) {
-      return throwError(() => ({
-        error: {
-          message: 'Please capture your face photo.'
-        }
-      }));
-    }
-
-    if (photo.size > 5 * 1024 * 1024) {
-      return throwError(() => ({
-        error: {
-          message: 'Image must be smaller than 5MB.'
-        }
-      }));
-    }
-
-    const formData = new FormData();
-
-    formData.append(
-      'image',
-      photo,
-      'student-login.jpg'
+    return (
+      this.isLoggedIn() &&
+      this.getUserRole() === 'LIBRARIAN'
     );
+  }
 
-    return this.http.post<AuthResponse>(
-      `${this.STUDENT_AUTH_API}/face-login`,
-      formData
-    ).pipe(
-      tap(response => {
+  // ======================================
+  // AUTHORIZATION HEADERS
+  // ======================================
 
-        if (
-          !response.success ||
-          !response.token ||
-          !response.student
-        ) {
-          throw new Error(
-            response.message || 'Invalid student login response.'
-          );
-        }
+  getAuthHeaders(): HttpHeaders {
 
-        this.setSession(
-          response.token,
-          'STUDENT',
-          {
-            ...response.student,
-            role: 'STUDENT'
-          }
-        );
-      })
-    );
+    const token = this.getToken();
+
+    return new HttpHeaders({
+      Authorization: token
+        ? `Bearer ${token}`
+        : ''
+    });
   }
 
   // ======================================
@@ -354,8 +447,50 @@ export class AuthService {
     localStorage.removeItem(this.TOKEN_KEY);
     localStorage.removeItem(this.ROLE_KEY);
     localStorage.removeItem(this.STUDENT_KEY);
-    localStorage.removeItem('librarianDetails');
+    localStorage.removeItem(this.LIBRARIAN_KEY);
 
     this.router.navigate(['/']);
   }
+
+  // ======================================
+  // STUDENT LOGOUT
+  // ======================================
+
+  studentLogout(): void {
+
+    this.logout();
+  }
+
+  // ======================================
+  // LIBRARIAN LOGOUT
+  // ======================================
+
+  librarianLogout(): void {
+
+    this.logout();
+  }
+
+  // ======================================
+  // HANDLE AUTH ERROR
+  // ======================================
+
+  handleAuthError(error: any): Observable<never> {
+
+    console.error(
+      'Authentication Error:',
+      error
+    );
+
+    if (
+      error?.status === 401 ||
+      error?.status === 403
+    ) {
+      this.logout();
+    }
+
+    return throwError(
+      () => error
+    );
+  }
+
 }

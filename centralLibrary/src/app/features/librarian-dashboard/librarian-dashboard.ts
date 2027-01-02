@@ -9,7 +9,8 @@ import {
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
-import readXlsxFile from 'read-excel-file/browser';
+
+import { readSheet as readXlsxFile } from 'read-excel-file/browser';
 
 import {
   firstValueFrom,
@@ -29,17 +30,22 @@ import {
   LibraryNotification
 } from '../../core/services/library-demo.service';
 
-import { BookApiService } from '../../core/services/book-api.service';
-import { StudentApiService } from '../../core/services/student-api.service';
+import {
+  BookApiService
+} from '../../core/services/book-api.service';
+
+import {
+  StudentApiService
+} from '../../core/services/student-api.service';
 
 import {
   AuthService,
   PendingFaceRegistration
 } from '../../core/services/auth.service';
 
-// ======================================
-// IMPORT REPORT INTERFACES
-// ======================================
+// ==========================================
+// EXCEL IMPORT INTERFACES
+// ==========================================
 
 interface ImportRowError {
   row: number;
@@ -70,36 +76,49 @@ interface StudentImportReport {
   errors: StudentImportRowError[];
 }
 
-// ======================================
+// ==========================================
 // COMPONENT
-// ======================================
+// ==========================================
 
 @Component({
   selector: 'app-librarian-dashboard',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [
+    CommonModule,
+    FormsModule
+  ],
   templateUrl: './librarian-dashboard.html',
   styleUrl: './librarian-dashboard.css'
 })
 export class LibrarianDashboard implements OnInit, OnDestroy {
 
+  // ==========================================
+  // BASIC COMPONENT PROPERTIES
+  // ==========================================
+
   librarianName = 'Librarian';
 
   activePage = 'Dashboard';
+
   searchText = '';
 
   message = '';
+
   messageType: 'success' | 'error' = 'success';
 
   importing = false;
+
   loadingBooks = false;
+
   savingBook = false;
+
   loadingStudents = false;
+
   savingStudent = false;
 
-  // ======================================
-  // FACE REGISTRATION APPROVAL STATE
-  // ======================================
+  // ==========================================
+  // FACE REGISTRATION PROPERTIES
+  // ==========================================
 
   pendingFaceRegistrations: PendingFaceRegistration[] = [];
 
@@ -107,19 +126,19 @@ export class LibrarianDashboard implements OnInit, OnDestroy {
 
   processingFaceRegistrationId: number | null = null;
 
-  // ======================================
-  // IMPORT REPORTS
-  // ======================================
+  // ==========================================
+  // EXCEL REPORTS
+  // ==========================================
 
   importReport: BookImportReport | null = null;
 
   studentImportReport: StudentImportReport | null = null;
 
-  // ======================================
+  // ==========================================
   // SIDEBAR MENU
-  // ======================================
+  // ==========================================
 
-  menuItems = [
+  menuItems: string[] = [
     'Dashboard',
     'Manage Books',
     'Manage Students',
@@ -132,9 +151,9 @@ export class LibrarianDashboard implements OnInit, OnDestroy {
     'Reports'
   ];
 
-  // ======================================
-  // LIBRARY DATA
-  // ======================================
+  // ==========================================
+  // DASHBOARD DATA
+  // ==========================================
 
   books: LibraryBook[] = [];
 
@@ -148,40 +167,50 @@ export class LibrarianDashboard implements OnInit, OnDestroy {
 
   notifications: LibraryNotification[] = [];
 
-  // ======================================
-  // BOOK REQUEST NOTIFICATIONS
-  // ======================================
+  // ==========================================
+  // NOTIFICATION PROPERTIES
+  // ==========================================
 
   showNotificationPanel = false;
 
   latestRequestPopup: BookRequest | null = null;
 
   unreadRequestIds: number[] = [];
+  latestReturnRequestPopup: IssuedBook | null = null;
+
+unreadReturnRequestIds: number[] = [];
+
+private knownReturnRequestIds = new Set<number>();
+
+private returnRequestPollingInitialized = false;
+
+private readonly UNREAD_RETURN_REQUESTS_KEY =
+  'central_library_librarian_unread_return_requests';
 
   private knownRequestIds = new Set<number>();
 
   private requestPollTimer: ReturnType<typeof setInterval> | null = null;
+
+  private isPollingRequests = false;
+
+  private requestPollingInitialized = false;
+
+  private isPollingFaceApprovals = false;
 
   private readonly UNREAD_REQUESTS_KEY =
     'central_library_librarian_unread_requests';
 
   private readonly REQUEST_POLL_INTERVAL = 2000;
 
-  // ======================================
-  // FORM STATES
-  // ======================================
+  // ==========================================
+  // BOOK FORM
+  // ==========================================
 
   showBookForm = false;
-  showStudentForm = false;
 
   editingBookId: number | null = null;
-  editingStudentId: number | null = null;
 
-  // ======================================
-  // EMPTY BOOK FORM
-  // ======================================
-
-  emptyBook: NewBook = {
+  private readonly emptyBook: NewBook = {
     title: '',
     author: '',
     category: '',
@@ -191,11 +220,19 @@ export class LibrarianDashboard implements OnInit, OnDestroy {
     cover: '📚'
   };
 
-  // ======================================
-  // EMPTY STUDENT FORM
-  // ======================================
+  newBook: NewBook = {
+    ...this.emptyBook
+  };
 
-  emptyStudent: NewStudent = {
+  // ==========================================
+  // STUDENT FORM
+  // ==========================================
+
+  showStudentForm = false;
+
+  editingStudentId: number | null = null;
+
+  private readonly emptyStudent: NewStudent = {
     studentName: '',
     mobileNumber: '',
     email: '',
@@ -203,16 +240,16 @@ export class LibrarianDashboard implements OnInit, OnDestroy {
     studentClass: ''
   };
 
-  newBook: NewBook = { ...this.emptyBook };
+  newStudent: NewStudent = {
+    ...this.emptyStudent
+  };
 
-  newStudent: NewStudent = { ...this.emptyStudent };
-
-  // ======================================
+  // ==========================================
   // CONSTRUCTOR
-  // ======================================
+  // ==========================================
 
   constructor(
-    private libraryService: LibraryDemoService,
+    private libraryDemoService: LibraryDemoService,
     private bookApi: BookApiService,
     private studentApi: StudentApiService,
     private authService: AuthService,
@@ -220,862 +257,982 @@ export class LibrarianDashboard implements OnInit, OnDestroy {
     private cdr: ChangeDetectorRef
   ) {}
 
-  // ======================================
-  // INITIALIZATION
-  // ======================================
+  // ==========================================
+  // COMPONENT INITIALIZATION
+  // ==========================================
 
   ngOnInit(): void {
 
-    // Load all library data.
-    this.refreshAll();
+    const librarian = this.authService.getLibrarian();
 
-    // Load previously saved unread notifications.
-    this.loadUnreadRequestNotifications();
+    if (librarian) {
+      const details = librarian as any;
 
-    // Register existing request IDs.
-    // This prevents existing requests from being
-    // detected as newly submitted requests.
-    this.requests.forEach(request => {
-
-      const requestId = Number(request.id);
-
-      if (Number.isFinite(requestId)) {
-        this.knownRequestIds.add(requestId);
-      }
-
-    });
-
-    // Find all existing pending requests.
-    const pendingRequests = this.requests.filter(
-      request => request.status === 'Pending'
-    );
-
-    // Add existing pending requests to unread notifications.
-    pendingRequests.forEach(request => {
-
-      const requestId = Number(request.id);
-
-      if (
-        Number.isFinite(requestId) &&
-        !this.unreadRequestIds.includes(requestId)
-      ) {
-
-        this.unreadRequestIds.push(requestId);
-
-      }
-
-    });
-
-    // Show the latest pending request immediately.
-    if (pendingRequests.length > 0) {
-
-      this.latestRequestPopup =
-        pendingRequests[pendingRequests.length - 1];
-
-      this.showNotificationPanel = false;
-
+      this.librarianName =
+        details.name ||
+        details.librarianName ||
+        details.username ||
+        'Librarian';
     }
 
-    // Save notification data.
-    this.saveUnreadRequestNotifications();
+    this.refreshAll();
+
+    this.loadUnreadRequestNotifications();
+
+    this.refreshPendingFaceApprovalCount();
+
+    this.refreshIssuedBooksForBadges();
 
     this.cdr.detectChanges();
 
-    // Start automatic request checking.
     this.requestPollTimer = setInterval(() => {
 
       this.checkForNewBookRequests();
 
-    }, this.REQUEST_POLL_INTERVAL);
+      this.refreshPendingFaceApprovalCount();
 
+      this.refreshIssuedBooksForBadges();
+
+    }, this.REQUEST_POLL_INTERVAL);
   }
 
-  // ======================================
-  // DESTROY
-  // ======================================
+  // ==========================================
+  // COMPONENT DESTROY
+  // ==========================================
 
   ngOnDestroy(): void {
 
-    if (this.requestPollTimer !== null) {
-
+    if (this.requestPollTimer) {
       clearInterval(this.requestPollTimer);
-
       this.requestPollTimer = null;
-
     }
 
   }
 
-  // ======================================
-  // REFRESH ALL DATA
-  // ======================================
+  // ==========================================
+  // REFRESH ALL DASHBOARD DATA
+  // ==========================================
 
   refreshAll(): void {
 
-    this.refreshBooks();
+  this.refreshBooks();
 
-    this.refreshStudents();
+  this.refreshStudents();
 
-    this.requests = this.libraryService.getRequests();
+  this.refreshRequests(false);
 
-    this.issuedBooks = this.libraryService.getIssuedBooks();
+  // Load issued books from backend
+  this.refreshIssuedBooksForBadges();
 
-    this.history = this.libraryService.getHistory();
+  // Keep existing history and notifications
+  this.history =
+    this.libraryDemoService.getHistory();
 
-    this.notifications = this.libraryService.getNotifications();
+  this.notifications =
+    this.libraryDemoService.getNotifications();
 
-  }
-
-  // ======================================
-  // REFRESH STUDENTS
-  // ======================================
-
-  refreshStudents(): void {
-
-    this.loadingStudents = true;
-
-    this.studentApi.getStudents().subscribe({
-
-      next: students => {
-
-        this.students = students;
-
-        this.loadingStudents = false;
-
-        this.cdr.detectChanges();
-
-      },
-
-      error: error => {
-
-        console.error('Get students error:', error);
-
-        this.loadingStudents = false;
-
-        this.showMessage(
-          error.error?.message ||
-          'Unable to load students from database. Please login again if your session expired.',
-          'error'
-        );
-
-        this.cdr.detectChanges();
-
-      }
-
-    });
-
-  }
-
-  // ======================================
+  this.cdr.detectChanges();
+}
+  // ==========================================
   // REFRESH BOOKS
-  // ======================================
+  // ==========================================
 
   refreshBooks(): void {
 
     this.loadingBooks = true;
 
-    this.bookApi.getBooks().subscribe({
+    this.bookApi.getBooks()
+      .pipe(
+        timeout(15000),
+        finalize(() => {
+          this.loadingBooks = false;
+          this.cdr.detectChanges();
+        })
+      )
+      .subscribe({
 
-      next: books => {
+        next: books => {
 
-        this.books = books;
+          this.books = Array.isArray(books)
+            ? books
+            : [];
 
-        this.loadingBooks = false;
+          this.cdr.detectChanges();
+        },
+
+        error: error => {
+
+          console.error('Unable to load books:', error);
+
+          this.showMessage(
+            'Unable to load books from the server.',
+            'error'
+          );
+        }
+
+      });
+  }
+
+  // ==========================================
+  // REFRESH STUDENTS
+  // ==========================================
+
+  refreshStudents(): void {
+
+    this.loadingStudents = true;
+
+    this.studentApi.getStudents()
+      .pipe(
+        timeout(15000),
+        finalize(() => {
+          this.loadingStudents = false;
+          this.cdr.detectChanges();
+        })
+      )
+      .subscribe({
+
+        next: students => {
+
+          this.students = Array.isArray(students)
+            ? students
+            : [];
+
+          this.cdr.detectChanges();
+        },
+
+        error: error => {
+
+          console.error('Unable to load students:', error);
+
+          this.showMessage(
+            'Unable to load students from the server.',
+            'error'
+          );
+        }
+
+      });
+  }
+
+  // ==========================================
+  // REFRESH BOOK REQUESTS
+  // ==========================================
+
+  refreshRequests(showError = true): void {
+
+  this.bookApi.getBookRequests()
+    .pipe(timeout(15000))
+    .subscribe({
+
+      next: requests => {
+
+        this.requests = this.sortRequestsForDisplay(
+          Array.isArray(requests) ? requests : []
+        );
+
+        // Refresh issued books from backend
+        this.refreshIssuedBooksForBadges();
 
         this.cdr.detectChanges();
-
       },
 
       error: error => {
 
-        console.error('Get books error:', error);
-
-        this.loadingBooks = false;
-
-        this.showMessage(
-          error.error?.message ||
-          'Unable to load books from database. Please login again if your session expired.',
-          'error'
+        console.error(
+          'Unable to load book requests:',
+          error
         );
 
-        this.cdr.detectChanges();
-
+        if (showError) {
+          this.showMessage(
+            'Unable to load book requests.',
+            'error'
+          );
+        }
       }
 
     });
+}
 
-  }
+  // ==========================================
+  // SORT BOOK REQUESTS
+  // ==========================================
 
-  // ======================================
-  // REFRESH REQUESTS
-  // ======================================
+  private sortRequestsForDisplay(
+    requests: BookRequest[]
+  ): BookRequest[] {
 
-  refreshRequests(): void {
+    return [...requests].sort((a, b) => {
 
-    this.requests = this.libraryService.getRequests();
+      const aPending = a.status === 'Pending';
 
-    this.issuedBooks = this.libraryService.getIssuedBooks();
+      const bPending = b.status === 'Pending';
 
-    this.history = this.libraryService.getHistory();
-
-    this.notifications = this.libraryService.getNotifications();
-
-  }
-
-  // ======================================
-  // NOTIFICATION STORAGE
-  // ======================================
-
-  private loadUnreadRequestNotifications(): void {
-
-    try {
-
-      const saved = localStorage.getItem(
-        this.UNREAD_REQUESTS_KEY
-      );
-
-      if (saved) {
-
-        const parsed = JSON.parse(saved);
-
-        if (Array.isArray(parsed)) {
-
-          this.unreadRequestIds = parsed
-            .map(Number)
-            .filter(id => Number.isFinite(id));
-
-        }
-
+      if (aPending && !bPending) {
+        return -1;
       }
 
-    } catch (error) {
+      if (!aPending && bPending) {
+        return 1;
+      }
 
-      console.error('Unread notification loading error:', error);
+      const dateDifference =
+        this.getRequestTimestamp(b.requestDate) -
+        this.getRequestTimestamp(a.requestDate);
 
-      this.unreadRequestIds = [];
+      if (dateDifference !== 0) {
+        return dateDifference;
+      }
 
+      return b.id - a.id;
+
+    });
+  }
+
+  // ==========================================
+  // REQUEST DATE CONVERSION
+  // ==========================================
+
+  private getRequestTimestamp(requestDate: string): number {
+
+    if (!requestDate) {
+      return 0;
     }
 
-  }
+    const directDate = new Date(requestDate);
 
-  private saveUnreadRequestNotifications(): void {
-
-    try {
-
-      localStorage.setItem(
-        this.UNREAD_REQUESTS_KEY,
-        JSON.stringify(this.unreadRequestIds)
-      );
-
-    } catch (error) {
-
-      console.error('Unread notification saving error:', error);
-
+    if (!Number.isNaN(directDate.getTime())) {
+      return directDate.getTime();
     }
 
+    let match = requestDate.match(
+      /^(\d{4})[-/](\d{1,2})[-/](\d{1,2})$/
+    );
+
+    if (match) {
+
+      return new Date(
+        Number(match[1]),
+        Number(match[2]) - 1,
+        Number(match[3])
+      ).getTime();
+    }
+
+    match = requestDate.match(
+      /^(\d{1,2})[-/](\d{1,2})[-/](\d{4})$/
+    );
+
+    if (match) {
+
+      return new Date(
+        Number(match[3]),
+        Number(match[2]) - 1,
+        Number(match[1])
+      ).getTime();
+    }
+
+    return 0;
   }
 
-  get unreadRequestCount(): number {
-
-    return this.unreadRequestIds.length;
-
-  }
-
-  // ======================================
+  // ==========================================
   // CHECK NEW BOOK REQUESTS
-  // ======================================
+  // ==========================================
 
-  private checkForNewBookRequests(): void {
+  checkForNewBookRequests(): void {
 
-    try {
+    if (this.isPollingRequests) {
+      return;
+    }
 
-      const latestRequests = this.libraryService.getRequests();
+    this.isPollingRequests = true;
 
-      if (!Array.isArray(latestRequests)) {
-        return;
-      }
+    this.bookApi.getBookRequests()
+      .pipe(
+        timeout(15000),
+        finalize(() => {
+          this.isPollingRequests = false;
+        })
+      )
+      .subscribe({
 
-      const newRequests = latestRequests.filter(request => {
+        next: requests => {
 
-        const requestId = Number(request.id);
+          const latestRequests = Array.isArray(requests)
+            ? requests
+            : [];
 
-        return (
-          Number.isFinite(requestId) &&
-          !this.knownRequestIds.has(requestId)
-        );
+          const currentIds = new Set(
+            latestRequests.map(request => request.id)
+          );
 
-      });
+          if (!this.requestPollingInitialized) {
 
-      // Remember all detected request IDs.
-      latestRequests.forEach(request => {
+            this.knownRequestIds = currentIds;
 
-        const requestId = Number(request.id);
+            this.requestPollingInitialized = true;
 
-        if (Number.isFinite(requestId)) {
-          this.knownRequestIds.add(requestId);
-        }
+            this.requests = this.sortRequestsForDisplay(
+              latestRequests
+            );
 
-      });
+            this.cdr.detectChanges();
 
-      if (newRequests.length > 0) {
-
-        newRequests.forEach(request => {
-
-          const requestId = Number(request.id);
-
-          if (!this.unreadRequestIds.includes(requestId)) {
-
-            this.unreadRequestIds.push(requestId);
-
+            return;
           }
 
-        });
+          const newRequests = latestRequests.filter(
+            request =>
+              !this.knownRequestIds.has(request.id)
+          );
 
-        // Show the latest newly received request.
-        this.latestRequestPopup =
-          newRequests[newRequests.length - 1];
+          this.knownRequestIds = currentIds;
 
-        this.showNotificationPanel = false;
+          if (newRequests.length > 0) {
 
-        // Save unread notification IDs.
-        this.saveUnreadRequestNotifications();
+            const newestRequest = this.sortRequestsForDisplay(
+              newRequests
+            )[0];
 
-        // Refresh library data.
-        this.requests = latestRequests;
+            this.latestRequestPopup = newestRequest;
 
-        this.issuedBooks = this.libraryService.getIssuedBooks();
+            this.addUnreadRequestIds(
+              newRequests.map(request => request.id)
+            );
 
-        this.history = this.libraryService.getHistory();
+            this.showNotificationPanel = false;
+          }
 
-        this.notifications = this.libraryService.getNotifications();
+          this.requests = this.sortRequestsForDisplay(
+            latestRequests
+          );
 
-        this.cdr.detectChanges();
+          this.cdr.detectChanges();
+        },
 
-      }
+        error: error => {
+          console.error(
+            'Book request polling failed:',
+            error
+          );
+        }
 
-    } catch (error) {
+      });
+  }
 
-      console.error('Book request polling error:', error);
+  // ==========================================
+  // LOAD UNREAD REQUEST NOTIFICATIONS
+  // ==========================================
+
+  loadUnreadRequestNotifications(): void {
+
+  try {
+
+    const saved = localStorage.getItem(
+      this.UNREAD_REQUESTS_KEY
+    );
+
+    if (saved) {
+
+      const parsed = JSON.parse(saved);
+
+      this.unreadRequestIds = Array.isArray(parsed)
+        ? parsed.map(Number).filter(Number.isFinite)
+        : [];
 
     }
 
+    const savedReturns = localStorage.getItem(
+      this.UNREAD_RETURN_REQUESTS_KEY
+    );
+
+    if (savedReturns) {
+
+      const parsedReturns = JSON.parse(savedReturns);
+
+      this.unreadReturnRequestIds = Array.isArray(parsedReturns)
+        ? parsedReturns.map(Number).filter(Number.isFinite)
+        : [];
+
+    }
+
+  } catch (error) {
+
+    console.error(
+      'Unable to load unread notifications:',
+      error
+    );
+
+    this.unreadRequestIds = [];
+    this.unreadReturnRequestIds = [];
+
+  }
+}
+  // ==========================================
+  // SAVE UNREAD NOTIFICATIONS
+  // ==========================================
+
+ private saveUnreadRequestNotifications(): void {
+
+  localStorage.setItem(
+    this.UNREAD_REQUESTS_KEY,
+    JSON.stringify(this.unreadRequestIds)
+  );
+
+  localStorage.setItem(
+    this.UNREAD_RETURN_REQUESTS_KEY,
+    JSON.stringify(this.unreadReturnRequestIds)
+  );
+}
+
+  // ==========================================
+  // ADD UNREAD REQUEST IDS
+  // ==========================================
+
+  private addUnreadRequestIds(ids: number[]): void {
+
+    const combined = new Set([
+      ...this.unreadRequestIds,
+      ...ids
+    ]);
+
+    this.unreadRequestIds = [...combined];
+
+    this.saveUnreadRequestNotifications();
   }
 
-  // ======================================
-  // TOGGLE NOTIFICATION PANEL
-  // ======================================
+  // ==========================================
+  // UNREAD REQUEST COUNT
+  // ==========================================
+
+  get unreadRequestCount(): number {
+  return (
+    this.unreadRequestIds.length +
+    this.unreadReturnRequestIds.length
+  );
+}
+
+  // ==========================================
+  // NOTIFICATION PANEL
+  // ==========================================
 
   toggleNotificationPanel(): void {
 
-    this.showNotificationPanel = !this.showNotificationPanel;
+    this.showNotificationPanel =
+      !this.showNotificationPanel;
 
     if (this.showNotificationPanel) {
-
-      this.refreshRequests();
-
-      this.latestRequestPopup = null;
-
+      this.markNotificationsRead();
     }
-
   }
 
-  // ======================================
-  // CLOSE POPUP
-  // ======================================
+  openBookRequests(): void {
+
+    this.activePage = 'Book Requests';
+
+    this.showNotificationPanel = false;
+
+    this.latestRequestPopup = null;
+
+    this.markNotificationsRead();
+
+    this.refreshRequests();
+  }
 
   closeRequestPopup(): void {
 
     this.latestRequestPopup = null;
-
   }
-
-  // ======================================
-  // OPEN BOOK REQUESTS
-  // ======================================
-
-  openBookRequests(): void {
-
-    this.latestRequestPopup = null;
-
-    this.showNotificationPanel = false;
-
-    this.unreadRequestIds = [];
-
-    this.saveUnreadRequestNotifications();
-
-    this.selectPage('Book Requests');
-
-  }
-
-  // ======================================
-  // MARK NOTIFICATIONS READ
-  // ======================================
 
   markNotificationsRead(): void {
+  this.unreadRequestIds = [];
+  this.unreadReturnRequestIds = [];
 
-    this.unreadRequestIds = [];
+  this.saveUnreadRequestNotifications();
+}
+closeReturnRequestPopup(): void {
 
-    this.saveUnreadRequestNotifications();
+  this.latestReturnRequestPopup = null;
+}
 
-    this.latestRequestPopup = null;
+openReturnRequests(): void {
 
-  }
+  this.latestReturnRequestPopup = null;
 
-  // ======================================
-  // DASHBOARD STATISTICS
-  // ======================================
+  this.selectPage('Return Books');
+}
+  // ==========================================
+  // FACE REGISTRATION COUNT
+  // ==========================================
 
-  get totalBookTitles(): number {
+  refreshPendingFaceApprovalCount(): void {
 
-    return this.books.length;
-
-  }
-
-  get totalAvailableCopies(): number {
-
-    return this.books.reduce(
-      (total, book) => total + Number(book.availableCopies || 0),
-      0
-    );
-
-  }
-
-  get totalBookCopies(): number {
-
-    return this.books.reduce(
-      (total, book) => total + Number(book.totalCopies || 0),
-      0
-    );
-
-  }
-
-  get totalIssuedBooks(): number {
-
-    return this.issuedBooks.filter(item =>
-      ['Issued', 'Overdue', 'Return Requested'].includes(item.status)
-    ).length;
-
-  }
-
-  get returnRequests(): IssuedBook[] {
-
-    return this.issuedBooks.filter(
-      item => item.status === 'Return Requested'
-    );
-
-  }
-
-  get overdueBooks(): IssuedBook[] {
-
-    return this.issuedBooks.filter(
-      item =>
-        item.status !== 'Returned' &&
-        this.daysLeft(item.returnDate) < 0
-    );
-
-  }
-
-  get dueSoonBooks(): IssuedBook[] {
-
-    return this.issuedBooks.filter(item => {
-
-      const days = this.daysLeft(item.returnDate);
-
-      return (
-        item.status !== 'Returned' &&
-        days >= 0 &&
-        days <= 10
-      );
-
-    });
-
-  }
-
-  get dueSoonCount(): number {
-
-    return this.dueSoonBooks.length;
-
-  }
-
-  get stats() {
-
-    return [
-
-      {
-        title: 'Total Book Copies',
-        value: this.totalBookCopies,
-        icon: '📚'
-      },
-
-      {
-        title: 'Registered Students',
-        value: this.students.length,
-        icon: '🎓'
-      },
-
-      {
-        title: 'Books Issued',
-        value: this.totalIssuedBooks,
-        icon: '📤'
-      },
-
-      {
-        title: 'Overdue Books',
-        value: this.overdueBooks.length,
-        icon: '⚠️'
-      }
-
-    ];
-
-  }
-
-  // ======================================
-  // NAVIGATION
-  // ======================================
-
-  selectPage(page: string): void {
-
-    this.activePage = page;
-
-    this.searchText = '';
-
-    this.showBookForm = false;
-
-    this.showStudentForm = false;
-
-    if (page === 'Face Registration Approvals') {
-
-      this.loadPendingFaceRegistrations();
-
-    } else if (page === 'Book Requests') {
-
-      this.refreshRequests();
-
-    } else if (
-      page === 'Manage Books' ||
-      page === 'Dashboard' ||
-      page === 'Reports'
-    ) {
-
-      this.refreshBooks();
-
-      this.refreshRequests();
-
-    } else {
-
-      this.refreshAll();
-
-    }
-
-    this.cdr.detectChanges();
-
-  }
-
-  backToDashboard(): void {
-
-    this.selectPage('Dashboard');
-
-  }
-
-  logout(): void {
-
-    if (this.requestPollTimer !== null) {
-
-      clearInterval(this.requestPollTimer);
-
-      this.requestPollTimer = null;
-
-    }
-
-    this.authService.logout();
-
-    this.router.navigate(['/librarian/login']);
-
-  }
-
-  // ======================================
-  // COMMON MESSAGE
-  // ======================================
-
-  showMessage(
-    text: string,
-    type: 'success' | 'error' = 'success'
-  ): void {
-
-    this.message = text;
-
-    this.messageType = type;
-
-  }
-
-  // ======================================
-  // FACE REGISTRATION APPROVALS
-  // ======================================
-
-  loadPendingFaceRegistrations(): void {
-
-    if (this.loadingFaceRegistrations) {
-
-      console.log('Face registration request is already running.');
-
+    if (this.isPollingFaceApprovals) {
       return;
-
     }
 
-    this.loadingFaceRegistrations = true;
+    this.isPollingFaceApprovals = true;
 
-    this.pendingFaceRegistrations = [];
-
-    this.cdr.detectChanges();
-
-    console.log('Loading pending face registrations...');
-
-    this.authService
-      .getPendingFaceRegistrations()
+    this.authService.getPendingFaceRegistrations()
       .pipe(
-
         timeout(15000),
-
         finalize(() => {
-
-          this.loadingFaceRegistrations = false;
-
-          console.log('Pending registrations loading finished.');
-
-          this.cdr.detectChanges();
-
+          this.isPollingFaceApprovals = false;
         })
-
       )
       .subscribe({
 
         next: response => {
-
-          console.log(
-            'Pending face registrations API response:',
-            response
-          );
 
           this.pendingFaceRegistrations =
             Array.isArray(response?.students)
               ? response.students
               : [];
 
-          console.log(
-            'Pending face registrations count:',
-            this.pendingFaceRegistrations.length
-          );
-
-          if (response?.success === false) {
-
-            this.showMessage(
-              'Unable to retrieve pending registrations.',
-              'error'
-            );
-
-          } else if (this.pendingFaceRegistrations.length === 0) {
-
-            this.showMessage(
-              'No pending face registrations available.'
-            );
-
-          } else {
-
-            this.showMessage(
-              `${this.pendingFaceRegistrations.length} pending face registration(s) found.`
-            );
-
-          }
-
           this.cdr.detectChanges();
+        },
+
+        error: error => {
+
+          console.error(
+            'Face registration count failed:',
+            error
+          );
+        }
+
+      });
+  }
+
+  // ==========================================
+  // LOAD PENDING FACE REGISTRATIONS
+  // ==========================================
+
+  loadPendingFaceRegistrations(): void {
+
+    this.loadingFaceRegistrations = true;
+
+    this.authService.getPendingFaceRegistrations()
+      .pipe(
+        timeout(15000),
+        finalize(() => {
+          this.loadingFaceRegistrations = false;
+          this.cdr.detectChanges();
+        })
+      )
+      .subscribe({
+
+        next: response => {
+
+          this.pendingFaceRegistrations =
+            Array.isArray(response?.students)
+              ? response.students
+              : [];
 
         },
 
         error: error => {
 
           console.error(
-            'Pending face registrations API error:',
+            'Unable to load face registrations:',
             error
           );
 
-          this.pendingFaceRegistrations = [];
+          this.showMessage(
+            'Unable to load pending face registrations.',
+            'error'
+          );
+        }
 
-          let errorMessage =
-            'Unable to load pending face registrations. Please try again.';
+      });
+  }
 
-          if (
-            error.name === 'TimeoutError' ||
-            error.name === 'TimeoutErrorImpl'
-          ) {
+  // ==========================================
+  // APPROVE FACE REGISTRATION
+  // ==========================================
 
-            errorMessage =
-              'The pending registrations request timed out. Please refresh and try again.';
+  async approveFaceRegistration(
+    studentId: number
+  ): Promise<void> {
 
-          } else if (error.status === 401) {
+    if (this.processingFaceRegistrationId !== null) {
+      return;
+    }
 
-            errorMessage =
-              'Your librarian session has expired. Please login again.';
+    this.processingFaceRegistrationId = studentId;
 
-          } else if (error.status === 403) {
+    try {
 
-            errorMessage =
-              'You are not authorized to view pending face registrations.';
+      const response = await firstValueFrom(
+        this.authService.approveFaceRegistration(studentId)
+          .pipe(timeout(15000))
+      );
 
-          } else if (error.error?.message) {
+      if (response.success) {
 
-            errorMessage = error.error.message;
+        this.pendingFaceRegistrations =
+          this.pendingFaceRegistrations.filter(
+            student => student.id !== studentId
+          );
 
+        this.showMessage(
+          response.message ||
+          'Student face registration approved successfully.'
+        );
+
+      } else {
+
+        this.showMessage(
+          response.message ||
+          'Unable to approve registration.',
+          'error'
+        );
+      }
+
+    } catch (error: any) {
+
+      console.error(
+        'Face registration approval failed:',
+        error
+      );
+
+      this.showMessage(
+        error?.error?.message ||
+        'Face registration approval failed.',
+        'error'
+      );
+
+    } finally {
+
+      this.processingFaceRegistrationId = null;
+
+      this.cdr.detectChanges();
+    }
+  }
+
+  // ==========================================
+  // REJECT FACE REGISTRATION
+  // ==========================================
+
+  async rejectFaceRegistration(
+    studentId: number
+  ): Promise<void> {
+
+    if (this.processingFaceRegistrationId !== null) {
+      return;
+    }
+
+    this.processingFaceRegistrationId = studentId;
+
+    try {
+
+      const response = await firstValueFrom(
+        this.authService.rejectFaceRegistration(studentId)
+          .pipe(timeout(15000))
+      );
+
+      if (response.success) {
+
+        this.pendingFaceRegistrations =
+          this.pendingFaceRegistrations.filter(
+            student => student.id !== studentId
+          );
+
+        this.showMessage(
+          response.message ||
+          'Student face registration rejected.'
+        );
+
+      } else {
+
+        this.showMessage(
+          response.message ||
+          'Unable to reject registration.',
+          'error'
+        );
+      }
+
+    } catch (error: any) {
+
+      console.error(
+        'Face registration rejection failed:',
+        error
+      );
+
+      this.showMessage(
+        error?.error?.message ||
+        'Face registration rejection failed.',
+        'error'
+      );
+
+    } finally {
+
+      this.processingFaceRegistrationId = null;
+
+      this.cdr.detectChanges();
+    }
+  }
+
+  // ==========================================
+  // REFRESH ISSUED BOOKS
+  // ==========================================
+
+refreshIssuedBooksForBadges(): void {
+
+  this.bookApi.getIssuedBooks()
+    .pipe(timeout(15000))
+    .subscribe({
+
+      next: books => {
+
+        const latestBooks = Array.isArray(books)
+          ? books
+          : [];
+
+        const latestReturnRequests = latestBooks.filter(
+          book => book.status === 'Return Requested'
+        );
+
+        const currentReturnIds = new Set(
+          latestReturnRequests.map(book => book.id)
+        );
+
+        // First load: remember existing requests without
+        // showing notifications for old requests.
+        if (!this.returnRequestPollingInitialized) {
+
+          this.knownReturnRequestIds = currentReturnIds;
+
+          this.returnRequestPollingInitialized = true;
+
+        } else {
+
+          // Detect newly submitted return requests.
+          const newReturnRequests = latestReturnRequests.filter(
+            book => !this.knownReturnRequestIds.has(book.id)
+          );
+
+          this.knownReturnRequestIds = currentReturnIds;
+
+          if (newReturnRequests.length > 0) {
+
+            const newestRequest =
+              newReturnRequests[newReturnRequests.length - 1];
+
+            this.latestReturnRequestPopup = newestRequest;
+
+            this.unreadReturnRequestIds = [
+              ...new Set([
+                ...this.unreadReturnRequestIds,
+                ...newReturnRequests.map(book => book.id)
+              ])
+            ];
+
+            this.saveUnreadRequestNotifications();
+
+            this.showNotificationPanel = false;
           }
 
-          this.showMessage(errorMessage, 'error');
-
-          this.cdr.detectChanges();
-
         }
 
-      });
+        this.issuedBooks = latestBooks;
 
+        // Keep existing history and reminders for now.
+        this.history = this.libraryDemoService.getHistory();
+        this.notifications = this.libraryDemoService.getNotifications();
+
+        this.cdr.detectChanges();
+
+      },
+
+      error: error => {
+
+        console.error(
+          'Unable to load issued books:',
+          error
+        );
+
+      }
+
+    });
+}
+  // ==========================================
+  // SIDEBAR PAGE SELECTION
+  // ==========================================
+
+  selectPage(page: string): void {
+
+    this.activePage = page;
+
+    this.showBookForm = false;
+
+    this.showStudentForm = false;
+
+    this.showNotificationPanel = false;
+
+    if (page === 'Manage Books') {
+      this.refreshBooks();
+    }
+
+    if (page === 'Manage Students') {
+      this.refreshStudents();
+    }
+
+    if (page === 'Face Registration Approvals') {
+      this.loadPendingFaceRegistrations();
+    }
+
+    if (page === 'Book Requests') {
+      this.refreshRequests();
+    }
+
+    if (
+      page === 'Issue Books' ||
+      page === 'Return Books' ||
+      page === 'Overdue Books' ||
+      page === 'Student History'
+    ) {
+      this.refreshIssuedBooksForBadges();
+    }
   }
 
-  // ======================================
-  // APPROVE FACE REGISTRATION
-  // ======================================
+  // ==========================================
+  // BACK TO DASHBOARD
+  // ==========================================
 
-  approveFaceRegistration(studentId: number): void {
+  backToDashboard(): void {
 
-    if (this.processingFaceRegistrationId !== null) {
-      return;
-    }
+    this.activePage = 'Dashboard';
 
-    if (!confirm(
-      'Are you sure you want to approve this student face registration?'
-    )) {
-      return;
-    }
+    this.showBookForm = false;
 
-    this.processingFaceRegistrationId = studentId;
-
-    this.cdr.detectChanges();
-
-    this.authService
-      .approveFaceRegistration(studentId)
-      .pipe(
-
-        timeout(15000),
-
-        finalize(() => {
-
-          this.processingFaceRegistrationId = null;
-
-          this.cdr.detectChanges();
-
-        })
-
-      )
-      .subscribe({
-
-        next: response => {
-
-          this.showMessage(
-            response.message ||
-            'Student face registration approved successfully.'
-          );
-
-          this.loadPendingFaceRegistrations();
-
-        },
-
-        error: error => {
-
-          console.error('Approve face registration error:', error);
-
-          this.showMessage(
-            error.error?.message ||
-            'Unable to approve face registration. Please try again.',
-            'error'
-          );
-
-          this.cdr.detectChanges();
-
-        }
-
-      });
-
+    this.showStudentForm = false;
   }
 
-  // ======================================
-  // REJECT FACE REGISTRATION
-  // ======================================
+  // ==========================================
+  // DASHBOARD STATISTICS
+  // ==========================================
 
-  rejectFaceRegistration(studentId: number): void {
+  get totalBooks(): number {
 
-    if (this.processingFaceRegistrationId !== null) {
-      return;
-    }
-
-    if (!confirm(
-      'Are you sure you want to reject this student face registration?'
-    )) {
-      return;
-    }
-
-    this.processingFaceRegistrationId = studentId;
-
-    this.cdr.detectChanges();
-
-    this.authService
-      .rejectFaceRegistration(studentId)
-      .pipe(
-
-        timeout(15000),
-
-        finalize(() => {
-
-          this.processingFaceRegistrationId = null;
-
-          this.cdr.detectChanges();
-
-        })
-
-      )
-      .subscribe({
-
-        next: response => {
-
-          this.showMessage(
-            response.message ||
-            'Student face registration rejected.'
-          );
-
-          this.loadPendingFaceRegistrations();
-
-        },
-
-        error: error => {
-
-          console.error('Reject face registration error:', error);
-
-          this.showMessage(
-            error.error?.message ||
-            'Unable to reject face registration. Please try again.',
-            'error'
-          );
-
-          this.cdr.detectChanges();
-
-        }
-
-      });
-
+    return this.books.reduce(
+      (total, book) =>
+        total + Number(book.totalCopies || 0),
+      0
+    );
   }
 
-  // ======================================
-  // DATE CALCULATION
-  // ======================================
+  get totalBookTitles(): number {
+
+    return this.books.length;
+  }
+
+  get totalBookCopies(): number {
+
+    return this.totalBooks;
+  }
+
+  get totalAvailableCopies(): number {
+
+    return this.books.reduce(
+      (total, book) =>
+        total + Number(book.availableCopies || 0),
+      0
+    );
+  }
+
+  get totalStudents(): number {
+
+    return this.students.length;
+  }
+
+  get totalIssuedBooks(): number {
+
+    return this.issuedBooks.filter(
+      book =>
+        book.status === 'Issued' ||
+        book.status === 'Overdue'
+    ).length;
+  }
+
+  get totalOverdueBooks(): number {
+
+    return this.overdueBooks.length;
+  }
+
+  get pendingBookRequests(): number {
+
+    return this.requests.filter(
+      request => request.status === 'Pending'
+    ).length;
+  }
+
+  get approvedBookRequests(): number {
+
+    return this.requests.filter(
+      request => request.status === 'Approved'
+    ).length;
+  }
+
+  // ==========================================
+  // RETURN REQUESTS
+  // ==========================================
+
+  get returnRequests(): IssuedBook[] {
+
+    return this.issuedBooks.filter(
+      book => book.status === 'Return Requested'
+    );
+  }
+
+  // ==========================================
+  // OVERDUE BOOKS
+  // ==========================================
+
+  get overdueBooks(): IssuedBook[] {
+
+    return this.issuedBooks.filter(
+      book =>
+        book.status === 'Overdue' ||
+        (
+          book.status === 'Issued' &&
+          this.daysLeft(book.returnDate) < 0
+        )
+    );
+  }
+
+  // ==========================================
+  // BOOKS DUE SOON
+  // ==========================================
+
+  get dueSoonBooks(): IssuedBook[] {
+
+    return this.issuedBooks.filter(book => {
+
+      const remainingDays = this.daysLeft(
+        book.returnDate
+      );
+
+      return (
+        book.status === 'Issued' &&
+        remainingDays >= 0 &&
+        remainingDays <= 3
+      );
+
+    });
+  }
+
+  get dueSoonCount(): number {
+
+    return this.dueSoonBooks.length;
+  }
+
+  // ==========================================
+  // DAYS LEFT UNTIL RETURN
+  // ==========================================
 
   daysLeft(returnDate: string): number {
 
-    if (!returnDate) return 0;
+    if (!returnDate) {
+      return 0;
+    }
 
     const today = new Date();
 
@@ -1083,156 +1240,189 @@ export class LibrarianDashboard implements OnInit, OnDestroy {
 
     const dueDate = new Date(returnDate);
 
+    if (Number.isNaN(dueDate.getTime())) {
+      return 0;
+    }
+
     dueDate.setHours(0, 0, 0, 0);
 
-    if (Number.isNaN(dueDate.getTime())) return 0;
+    const difference =
+      dueDate.getTime() - today.getTime();
 
     return Math.ceil(
-      (dueDate.getTime() - today.getTime()) /
-      (1000 * 60 * 60 * 24)
+      difference / (1000 * 60 * 60 * 24)
     );
-
   }
 
-  // ======================================
-  // SEARCH BOOKS
-  // ======================================
+  // ==========================================
+  // FILTERED BOOKS
+  // ==========================================
 
   get filteredBooks(): LibraryBook[] {
 
-    const query = this.searchText.trim().toLowerCase();
+    const search = this.searchText
+      .trim()
+      .toLowerCase();
 
-    if (!query) return this.books;
+    if (!search) {
+      return this.books;
+    }
 
-    return this.books.filter(book =>
-      [
-        book.title,
-        book.author,
-        book.category,
-        book.isbn
-      ].some(value =>
-        String(value ?? '').toLowerCase().includes(query)
-      )
-    );
+    return this.books.filter(book => {
 
+      return (
+        (book.title || '').toLowerCase().includes(search) ||
+        (book.author || '').toLowerCase().includes(search) ||
+        (book.category || '').toLowerCase().includes(search) ||
+        (book.isbn || '').toLowerCase().includes(search)
+      );
+
+    });
   }
 
-  // ======================================
-  // SEARCH STUDENTS
-  // ======================================
+  // ==========================================
+  // FILTERED STUDENTS
+  // ==========================================
 
   get filteredStudents(): LibraryStudent[] {
 
-    const query = this.searchText.trim().toLowerCase();
+    const search = this.searchText
+      .trim()
+      .toLowerCase();
 
-    if (!query) return this.students;
+    if (!search) {
+      return this.students;
+    }
 
-    return this.students.filter(student =>
-      [
-        student.studentName,
-        student.mobileNumber,
-        student.email,
-        student.department,
-        student.studentClass
-      ].some(value =>
-        String(value ?? '').toLowerCase().includes(query)
-      )
-    );
+    return this.students.filter(student => {
 
+      return (
+        (student.studentName || '').toLowerCase().includes(search) ||
+        (student.mobileNumber || '').toLowerCase().includes(search) ||
+        (student.email || '').toLowerCase().includes(search) ||
+        (student.department || '').toLowerCase().includes(search) ||
+        (student.studentClass || '').toLowerCase().includes(search)
+      );
+
+    });
   }
 
-  // ======================================
-  // SEARCH BOOK REQUESTS
-  // ======================================
+  // ==========================================
+  // FILTERED BOOK REQUESTS
+  // ==========================================
 
   get filteredRequests(): BookRequest[] {
 
-    const query = this.searchText.trim().toLowerCase();
+    const search = this.searchText
+      .trim()
+      .toLowerCase();
 
-    if (!query) return this.requests;
+    if (!search) {
+      return this.requests;
+    }
 
-    return this.requests.filter(item =>
-      [
-        item.studentName,
-        item.mobileNumber,
-        item.bookTitle,
-        item.status,
-        item.requestDate
-      ].some(value =>
-        String(value ?? '').toLowerCase().includes(query)
-      )
-    );
+    return this.requests.filter(request => {
 
+      return (
+        (request.studentName || '').toLowerCase().includes(search) ||
+        (request.bookTitle || '').toLowerCase().includes(search) ||
+        (request.mobileNumber || '').toLowerCase().includes(search) ||
+        (request.status || '').toLowerCase().includes(search)
+      );
+
+    });
   }
 
-  // ======================================
-  // SEARCH ISSUED BOOKS
-  // ======================================
+  // ==========================================
+  // FILTERED ISSUED BOOKS
+  // ==========================================
 
   get filteredIssuedBooks(): IssuedBook[] {
 
-    const query = this.searchText.trim().toLowerCase();
+    const search = this.searchText
+      .trim()
+      .toLowerCase();
 
-    if (!query) return this.issuedBooks;
+    if (!search) {
+      return this.issuedBooks;
+    }
 
-    return this.issuedBooks.filter(item =>
-      [
-        item.studentName,
-        item.mobileNumber,
-        item.bookTitle,
-        item.status,
-        item.issueDate,
-        item.returnDate
-      ].some(value =>
-        String(value ?? '').toLowerCase().includes(query)
-      )
-    );
+    return this.issuedBooks.filter(book => {
 
+      return (
+        (book.studentName || '').toLowerCase().includes(search) ||
+        (book.bookTitle || '').toLowerCase().includes(search) ||
+        (book.mobileNumber || '').toLowerCase().includes(search) ||
+        (book.status || '').toLowerCase().includes(search)
+      );
+
+    });
   }
 
-  // ======================================
-  // BOOK MANAGEMENT
-  // ======================================
+  // ==========================================
+  // ADD BOOK FORM
+  // ==========================================
 
   openAddBook(): void {
 
     this.editingBookId = null;
 
-    this.newBook = { ...this.emptyBook };
+    this.newBook = {
+      ...this.emptyBook
+    };
 
     this.showBookForm = true;
 
+    this.importReport = null;
   }
+
+  // ==========================================
+  // EDIT BOOK
+  // ==========================================
 
   editBook(book: LibraryBook): void {
 
     this.editingBookId = book.id;
 
     this.newBook = {
-
-      title: book.title,
-
-      author: book.author,
-
-      category: book.category,
-
+      title: book.title || '',
+      author: book.author || '',
+      category: book.category || '',
       isbn: book.isbn || '',
-
-      totalCopies: book.totalCopies,
-
-      availableCopies: book.availableCopies,
-
+      totalCopies: Number(book.totalCopies || 0),
+      availableCopies: Number(book.availableCopies || 0),
       cover: book.cover || '📚'
-
     };
 
     this.showBookForm = true;
 
+    this.importReport = null;
   }
+
+  // ==========================================
+  // CLOSE BOOK FORM
+  // ==========================================
+
+  closeBookForm(): void {
+
+    this.showBookForm = false;
+
+    this.editingBookId = null;
+
+    this.newBook = {
+      ...this.emptyBook
+    };
+  }
+
+  // ==========================================
+  // SAVE BOOK
+  // ==========================================
 
   saveBook(): void {
 
-    if (this.savingBook) return;
+    if (this.savingBook) {
+      return;
+    }
 
     const title = this.newBook.title.trim();
 
@@ -1242,115 +1432,116 @@ export class LibrarianDashboard implements OnInit, OnDestroy {
 
     const isbn = this.newBook.isbn.trim();
 
+    const totalCopies = Number(
+      this.newBook.totalCopies
+    );
+
+    const availableCopies = Number(
+      this.newBook.availableCopies
+    );
+
     if (!title || !author || !category || !isbn) {
 
       this.showMessage(
-        'Please enter book title, author, category and ISBN.',
+        'Please fill in all required book details.',
         'error'
       );
 
       return;
-
     }
 
-    const total = Number(this.newBook.totalCopies);
-
-    const available = Number(this.newBook.availableCopies);
-
     if (
-      !Number.isInteger(total) ||
-      total < 1 ||
-      !Number.isInteger(available) ||
-      available < 0 ||
-      available > total
+      !Number.isInteger(totalCopies) ||
+      !Number.isInteger(availableCopies) ||
+      totalCopies < 0 ||
+      availableCopies < 0 ||
+      availableCopies > totalCopies
     ) {
 
       this.showMessage(
-        'Enter valid whole numbers for total and available copies. Available copies cannot exceed total copies.',
+        'Please enter valid book copy quantities.',
         'error'
       );
 
       return;
-
     }
 
-    const bookData: NewBook = {
-
-      ...this.newBook,
-
+    const payload: NewBook = {
       title,
-
       author,
-
       category,
-
       isbn,
-
-      totalCopies: total,
-
-      availableCopies: available
-
+      totalCopies,
+      availableCopies,
+      cover: this.newBook.cover || '📚'
     };
 
     this.savingBook = true;
 
     const request = this.editingBookId !== null
-      ? this.bookApi.updateBook(this.editingBookId, bookData)
-      : this.bookApi.addBook(bookData);
+      ? this.bookApi.updateBook(
+          this.editingBookId,
+          payload
+        )
+      : this.bookApi.addBook(payload);
 
-    request.subscribe({
+    request
+      .pipe(
+        timeout(15000),
+        finalize(() => {
+          this.savingBook = false;
+          this.cdr.detectChanges();
+        })
+      )
+      .subscribe({
 
-      next: savedBook => {
+        next: book => {
 
-        const isEditing = this.editingBookId !== null;
+          if (this.editingBookId !== null) {
 
-        if (isEditing) {
+            const index = this.books.findIndex(
+              item => item.id === book.id
+            );
 
-          this.books = this.books.map(book =>
-            book.id === savedBook.id ? savedBook : book
+            if (index >= 0) {
+              this.books[index] = book;
+            }
+
+            this.showMessage(
+              'Book updated successfully.'
+            );
+
+          } else {
+
+            this.books.unshift(book);
+
+            this.showMessage(
+              'Book added successfully.'
+            );
+          }
+
+          this.closeBookForm();
+
+          this.refreshBooks();
+        },
+
+        error: error => {
+
+          console.error('Book save failed:', error);
+
+          this.showMessage(
+            error?.error?.message ||
+            'Unable to save book. Please try again.',
+            'error'
           );
-
-        } else {
-
-          this.books = [savedBook, ...this.books];
-
         }
 
-        this.showBookForm = false;
-
-        this.editingBookId = null;
-
-        this.newBook = { ...this.emptyBook };
-
-        this.savingBook = false;
-
-        this.showMessage(
-          isEditing
-            ? 'Book updated successfully in database.'
-            : 'Book added successfully to database.'
-        );
-
-        this.refreshBooks();
-
-      },
-
-      error: error => {
-
-        console.error('Save book error:', error);
-
-        this.savingBook = false;
-
-        this.showMessage(
-          error.error?.message ||
-          'Unable to save book. Please try again.',
-          'error'
-        );
-
-      }
-
-    });
-
+      });
   }
+
+  // ==========================================
+  // DELETE BOOK
+  // ==========================================
 
   deleteBook(id: number): void {
 
@@ -1358,151 +1549,227 @@ export class LibrarianDashboard implements OnInit, OnDestroy {
       return;
     }
 
-    this.bookApi.deleteBook(id).subscribe({
+    this.bookApi.deleteBook(id)
+      .pipe(timeout(15000))
+      .subscribe({
 
-      next: () => {
+        next: () => {
 
-        this.books = this.books.filter(book => book.id !== id);
+          this.books = this.books.filter(
+            book => book.id !== id
+          );
 
-        this.showMessage(
-          'Book deleted successfully from database.'
-        );
+          this.showMessage(
+            'Book deleted successfully.'
+          );
 
-        this.refreshBooks();
+          this.refreshBooks();
+        },
 
-      },
+        error: error => {
 
-      error: error => {
+          console.error('Book deletion failed:', error);
 
-        console.error('Delete book error:', error);
+          this.showMessage(
+            error?.error?.message ||
+            'Unable to delete book.',
+            'error'
+          );
+        }
 
-        this.showMessage(
-          error.error?.message || 'Unable to delete book.',
-          'error'
-        );
-
-      }
-
-    });
-
+      });
   }
 
-  // ======================================
-  // STUDENT MANAGEMENT
-  // ======================================
+  // ==========================================
+  // ADD STUDENT FORM
+  // ==========================================
 
   openAddStudent(): void {
 
     this.editingStudentId = null;
 
-    this.newStudent = { ...this.emptyStudent };
+    this.newStudent = {
+      ...this.emptyStudent
+    };
 
     this.showStudentForm = true;
 
+    this.studentImportReport = null;
   }
+
+  // ==========================================
+  // EDIT STUDENT
+  // ==========================================
 
   editStudent(student: LibraryStudent): void {
 
     this.editingStudentId = student.id;
 
     this.newStudent = {
-
-      studentName: student.studentName,
-
-      mobileNumber: student.mobileNumber,
-
+      studentName: student.studentName || '',
+      mobileNumber: student.mobileNumber || '',
       email: student.email || '',
-
       department: student.department || '',
-
       studentClass: student.studentClass || ''
-
     };
 
     this.showStudentForm = true;
 
+    this.studentImportReport = null;
   }
+
+  // ==========================================
+  // CLOSE STUDENT FORM
+  // ==========================================
+
+  closeStudentForm(): void {
+
+    this.showStudentForm = false;
+
+    this.editingStudentId = null;
+
+    this.newStudent = {
+      ...this.emptyStudent
+    };
+  }
+
+  // ==========================================
+  // SAVE STUDENT
+  // ==========================================
 
   saveStudent(): void {
 
-    if (this.savingStudent) return;
+    if (this.savingStudent) {
+      return;
+    }
 
-    const name = this.newStudent.studentName.trim();
+    const studentName =
+      this.newStudent.studentName.trim();
 
-    const mobile = this.newStudent.mobileNumber.trim();
+    const mobileNumber =
+      this.newStudent.mobileNumber.trim();
 
-    if (!name || !/^\d{10}$/.test(mobile)) {
+    const email =
+      this.newStudent.email.trim();
+
+    const department =
+      this.newStudent.department.trim();
+
+    const studentClass =
+      this.newStudent.studentClass.trim();
+
+    if (
+      !studentName ||
+      !mobileNumber ||
+      !department ||
+      !studentClass
+    ) {
 
       this.showMessage(
-        'Enter student name and a valid 10-digit mobile number.',
+        'Please fill in all required student details.',
         'error'
       );
 
       return;
-
     }
 
-    const studentData: NewStudent = {
+    if (!/^\d{10}$/.test(mobileNumber)) {
 
-      studentName: name,
+      this.showMessage(
+        'Please enter a valid 10-digit mobile number.',
+        'error'
+      );
 
-      mobileNumber: mobile,
+      return;
+    }
 
-      email: this.newStudent.email.trim(),
+    if (
+      email &&
+      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
+    ) {
 
-      department: this.newStudent.department.trim(),
+      this.showMessage(
+        'Please enter a valid email address.',
+        'error'
+      );
 
-      studentClass: this.newStudent.studentClass.trim()
+      return;
+    }
 
+    const payload: NewStudent = {
+      studentName,
+      mobileNumber,
+      email,
+      department,
+      studentClass
     };
-
-    const isEditing = this.editingStudentId !== null;
 
     this.savingStudent = true;
 
-    const request = isEditing
-      ? this.studentApi.updateStudent(this.editingStudentId!, studentData)
-      : this.studentApi.addStudent(studentData);
+    const request = this.editingStudentId !== null
+      ? this.studentApi.updateStudent(
+          this.editingStudentId,
+          payload
+        )
+      : this.studentApi.addStudent(payload);
 
-    request.subscribe({
+    request
+      .pipe(
+        timeout(15000),
+        finalize(() => {
+          this.savingStudent = false;
+          this.cdr.detectChanges();
+        })
+      )
+      .subscribe({
 
-      next: () => {
+        next: student => {
 
-        this.savingStudent = false;
+          if (this.editingStudentId !== null) {
 
-        this.showStudentForm = false;
+            const index = this.students.findIndex(
+              item => item.id === student.id
+            );
 
-        this.editingStudentId = null;
+            if (index >= 0) {
+              this.students[index] = student;
+            }
 
-        this.newStudent = { ...this.emptyStudent };
+            this.showMessage(
+              'Student details updated successfully.'
+            );
 
-        this.showMessage(
-          isEditing
-            ? 'Student details updated successfully in database.'
-            : 'Student added successfully to database.'
-        );
+          } else {
 
-        this.refreshStudents();
+            this.students.unshift(student);
 
-      },
+            this.showMessage(
+              'Student added successfully.'
+            );
+          }
 
-      error: error => {
+          this.closeStudentForm();
 
-        console.error('Save student error:', error);
+          this.refreshStudents();
+        },
 
-        this.savingStudent = false;
+        error: error => {
 
-        this.showMessage(
-          error.error?.message ||
-          'Unable to save student. Please try again.',
-          'error'
-        );
+          console.error('Student save failed:', error);
 
-      }
+          this.showMessage(
+            error?.error?.message ||
+            'Unable to save student details.',
+            'error'
+          );
+        }
 
-    });
-
+      });
   }
+
+  // ==========================================
+  // DELETE STUDENT
+  // ==========================================
 
   deleteStudent(id: number): void {
 
@@ -1510,118 +1777,136 @@ export class LibrarianDashboard implements OnInit, OnDestroy {
       return;
     }
 
-    this.studentApi.deleteStudent(id).subscribe({
+    this.studentApi.deleteStudent(id)
+      .pipe(timeout(15000))
+      .subscribe({
 
-      next: () => {
+        next: () => {
 
-        this.students = this.students.filter(
-          student => student.id !== id
-        );
+          this.students = this.students.filter(
+            student => student.id !== id
+          );
 
-        this.showMessage(
-          'Student deleted successfully from database.'
-        );
+          this.showMessage(
+            'Student deleted successfully.'
+          );
 
-        this.refreshStudents();
+          this.refreshStudents();
+        },
 
-      },
+        error: error => {
 
-      error: error => {
+          console.error(
+            'Student deletion failed:',
+            error
+          );
 
-        console.error('Delete student error:', error);
+          this.showMessage(
+            error?.error?.message ||
+            'Unable to delete student.',
+            'error'
+          );
+        }
 
-        this.showMessage(
-          error.error?.message || 'Unable to delete student.',
-          'error'
-        );
-
-      }
-
-    });
-
+      });
   }
 
-  // ======================================
-  // EXCEL IMPORT HELPERS
-  // ======================================
+  // ==========================================
+// READ EXCEL FILE
+// ==========================================
 
-  private async readExcel(file: File): Promise<unknown[][]> {
+private async readExcel(file: File): Promise<unknown[][]> {
+  const rows = await readXlsxFile(file);
+  return rows;
+}
 
-    console.log('Reading Excel file:', file.name, file.size);
+  // ==========================================
+  // GET EXCEL CELL VALUE
+  // ==========================================
 
-    const result: any = await readXlsxFile(file);
+  private cell(
+    row: unknown[],
+    index: number
+  ): string {
 
-    console.log('Excel file reading completed.');
-
-    let rows: unknown[][] = [];
-
-    if (
-      Array.isArray(result) &&
-      result.length > 0 &&
-      result[0] &&
-      !Array.isArray(result[0]) &&
-      Array.isArray(result[0].data)
-    ) {
-
-      rows = result[0].data;
-
-    } else if (Array.isArray(result)) {
-
-      rows = result as unknown[][];
-
-    }
-
-    console.log('Excel rows detected:', rows.length);
-
-    return rows;
-
-  }
-
-  private cell(row: unknown[], index: number): string {
-
-    if (index < 0) return '';
-
-    const value = row[index];
-
-    if (value === null || value === undefined) {
+    if (index < 0 || index >= row.length) {
       return '';
     }
 
-    return String(value).trim();
+    const value = row[index];
 
+    return value === null || value === undefined
+      ? ''
+      : String(value).trim();
   }
+
+  // ==========================================
+  // NORMALIZE EXCEL HEADER
+  // ==========================================
 
   private normalizeHeader(value: unknown): string {
 
-    return String(value ?? '')
-      .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
-      .replace(/([A-Z])([A-Z][a-z])/g, '$1 $2')
+    return String(value || '')
       .trim()
+      .replace(/([a-z])([A-Z])/g, '$1 $2')
       .toLowerCase()
-      .replace(/[_-]/g, ' ')
-      .replace(/[._]/g, ' ')
-      .replace(/\s+/g, ' ');
-
+      .replace(/[^a-z0-9]/g, '');
   }
+
+  // ==========================================
+  // FIND EXCEL COLUMN
+  // ==========================================
 
   private findExcelColumn(
-    headers: string[],
-    aliases: string[]
+    headers: unknown[],
+    possibleNames: string[]
   ): number {
 
-    const normalizedAliases = aliases.map(value =>
-      this.normalizeHeader(value)
+    const normalizedHeaders = headers.map(
+      header => this.normalizeHeader(header)
     );
 
-    return headers.findIndex(header =>
-      normalizedAliases.includes(header)
-    );
+    for (const name of possibleNames) {
 
+      const index = normalizedHeaders.indexOf(
+        this.normalizeHeader(name)
+      );
+
+      if (index >= 0) {
+        return index;
+      }
+    }
+
+    return -1;
   }
 
-  // ======================================
-  // BOOK EXCEL IMPORT
-  // ======================================
+  // ==========================================
+  // PARSE EXCEL NUMBER
+  // ==========================================
+
+  private parseExcelNumber(
+    value: unknown,
+    fallback: number
+  ): number {
+
+    if (
+      value === null ||
+      value === undefined ||
+      String(value).trim() === ''
+    ) {
+      return fallback;
+    }
+
+    const parsed = Number(value);
+
+    return Number.isFinite(parsed)
+      ? parsed
+      : fallback;
+  }
+
+  // ==========================================
+  // IMPORT BOOKS FROM EXCEL
+  // ==========================================
 
   async importBooksExcel(event: Event): Promise<void> {
 
@@ -1629,168 +1914,115 @@ export class LibrarianDashboard implements OnInit, OnDestroy {
 
     const file = input.files?.[0];
 
-    if (!file || this.importing) return;
+    if (!file) {
+      return;
+    }
+
+    this.importReport = null;
 
     if (!file.name.toLowerCase().endsWith('.xlsx')) {
 
       this.showMessage(
-        'Please select an .xlsx Excel file.',
+        'Please upload an Excel .xlsx file.',
         'error'
       );
 
       input.value = '';
 
       return;
-
     }
 
     if (file.size > 5 * 1024 * 1024) {
 
       this.showMessage(
-        'Excel file must be smaller than 5 MB.',
+        'Excel file size must not exceed 5 MB.',
         'error'
       );
 
       input.value = '';
 
       return;
+    }
 
+    if (this.importing) {
+      input.value = '';
+      return;
     }
 
     this.importing = true;
 
-    this.importReport = null;
-
     const report: BookImportReport = {
-
       total: 0,
-
       added: 0,
-
       updated: 0,
-
       skipped: 0,
-
       failed: 0,
-
       errors: []
-
     };
 
     try {
-
-      this.showMessage('Reading book Excel file...');
 
       const rows = await this.readExcel(file);
 
       if (rows.length < 2) {
 
-        this.showMessage(
-          'Excel file has no book records.',
-          'error'
+        throw new Error(
+          'The Excel file does not contain any book records.'
         );
-
-        return;
-
       }
 
-      const headers = rows[0].map(value =>
-        this.normalizeHeader(value)
+      const headers = rows[0];
+
+      const titleIndex = this.findExcelColumn(
+        headers,
+        ['title', 'book title', 'book name']
       );
 
-      console.log('Book Excel headers:', headers);
+      const authorIndex = this.findExcelColumn(
+        headers,
+        ['author', 'author name']
+      );
 
-      const titleIndex = this.findExcelColumn(headers, [
-        'title',
-        'book title',
-        'book name',
-        'name'
-      ]);
+      const categoryIndex = this.findExcelColumn(
+        headers,
+        ['category', 'subject']
+      );
 
-      const authorIndex = this.findExcelColumn(headers, [
-        'author',
-        'author name',
-        'writer'
-      ]);
+      const isbnIndex = this.findExcelColumn(
+        headers,
+        ['isbn', 'isbn number']
+      );
 
-      const categoryIndex = this.findExcelColumn(headers, [
-        'category',
-        'book category',
-        'subject'
-      ]);
+      const totalIndex = this.findExcelColumn(
+        headers,
+        ['total copies', 'totalcopies', 'quantity']
+      );
 
-      const isbnIndex = this.findExcelColumn(headers, [
-        'isbn',
-        'isbn number'
-      ]);
-
-      const totalIndex = this.findExcelColumn(headers, [
-        'total copies',
-        'total copy',
-        'quantity',
-        'copies'
-      ]);
-
-      const availableIndex = this.findExcelColumn(headers, [
-        'available copies',
-        'available copy'
-      ]);
+      const availableIndex = this.findExcelColumn(
+        headers,
+        ['available copies', 'availablecopies', 'available']
+      );
 
       if (titleIndex < 0) {
 
-        this.showMessage(
-          'Book Title column is compulsory. Please check your Excel header.',
-          'error'
+        throw new Error(
+          'Book Title column is missing in the Excel file.'
         );
-
-        return;
-
       }
 
-      const dataRows = rows
-        .map((row, index) => ({
-          row,
-          excelRow: index + 1
-        }))
-        .slice(1)
-        .filter(item =>
-          item.row.some(value =>
-            String(value ?? '').trim() !== ''
-          )
-        );
-
-      report.total = dataRows.length;
-
-      if (dataRows.length === 0) {
-
-        this.showMessage(
-          'No book records found below the header row.',
-          'error'
-        );
-
-        return;
-
-      }
-
-      this.showMessage('Connecting to database...');
-
-      this.books = await firstValueFrom(
+      const existingBooks = await firstValueFrom(
         this.bookApi.getBooks().pipe(timeout(15000))
       );
 
-      const uploadedIsbns = new Set<string>();
+      const processedIsbns = new Set<string>();
 
-      for (let i = 0; i < dataRows.length; i++) {
+      report.total = rows.length - 1;
 
-        const item = dataRows[i];
+      for (let index = 1; index < rows.length; index++) {
 
-        const row = item.row;
+        const row = rows[index];
 
-        const excelRow = item.excelRow;
-
-        this.showMessage(
-          `Importing book ${i + 1} of ${dataRows.length}...`
-        );
+        const excelRow = index + 1;
 
         const title = this.cell(row, titleIndex);
 
@@ -1800,143 +2032,107 @@ export class LibrarianDashboard implements OnInit, OnDestroy {
 
         const isbn = this.cell(row, isbnIndex);
 
-        if (!title) {
+        const totalCopies = this.parseExcelNumber(
+          totalIndex >= 0 ? row[totalIndex] : '',
+          0
+        );
 
-          report.skipped++;
-
-          report.errors.push({
-
-            row: excelRow,
-
-            title: '-',
-
-            reason: 'Book title is missing.'
-
-          });
-
-          continue;
-
-        }
-
-        const totalValue = this.cell(row, totalIndex);
-
-        const availableValue = this.cell(row, availableIndex);
-
-        const total = totalValue === ''
-          ? 0
-          : Number(totalValue);
-
-        const available = availableValue === ''
-          ? total
-          : Number(availableValue);
-
-        if (
-          !Number.isInteger(total) ||
-          total < 0 ||
-          !Number.isInteger(available) ||
-          available < 0 ||
-          available > total
-        ) {
-
-          report.skipped++;
-
-          report.errors.push({
-
-            row: excelRow,
-
-            title,
-
-            reason: 'Invalid Total Copies or Available Copies.'
-
-          });
-
-          continue;
-
-        }
-
-        if (isbn && uploadedIsbns.has(isbn)) {
-
-          report.skipped++;
-
-          report.errors.push({
-
-            row: excelRow,
-
-            title,
-
-            reason: 'Duplicate ISBN found in this Excel file.'
-
-          });
-
-          continue;
-
-        }
-
-        if (isbn) {
-          uploadedIsbns.add(isbn);
-        }
-
-        const bookData: NewBook = {
-
-          title,
-
-          author,
-
-          category,
-
-          isbn,
-
-          totalCopies: total,
-
-          availableCopies: available,
-
-          cover: '📚'
-
-        };
-
-        const existing = this.books.find(book => {
-
-          if (isbn) {
-
-            return String(book.isbn || '').trim() === isbn;
-
-          }
-
-          return (
-
-            book.title.trim().toLowerCase() === title.toLowerCase() &&
-
-            String(book.author || '').trim().toLowerCase() ===
-              author.toLowerCase()
-
-          );
-
-        });
+        const availableCopies = this.parseExcelNumber(
+          availableIndex >= 0
+            ? row[availableIndex]
+            : '',
+          totalCopies
+        );
 
         try {
 
-          const request = existing
-            ? this.bookApi.updateBook(existing.id, bookData)
-            : this.bookApi.addBook(bookData);
+          if (!title) {
 
-          const savedBook = await firstValueFrom(
-            request.pipe(timeout(15000))
-          );
+            report.skipped++;
 
-          if (existing) {
+            report.errors.push({
+              row: excelRow,
+              title: '',
+              reason: 'Book title is required.'
+            });
+
+            continue;
+          }
+
+          if (
+            !Number.isInteger(totalCopies) ||
+            !Number.isInteger(availableCopies) ||
+            totalCopies < 0 ||
+            availableCopies < 0 ||
+            availableCopies > totalCopies
+          ) {
+
+            throw new Error(
+              'Invalid total or available copy quantity.'
+            );
+          }
+
+          if (isbn && processedIsbns.has(isbn)) {
+
+            report.skipped++;
+
+            report.errors.push({
+              row: excelRow,
+              title,
+              reason: 'Duplicate ISBN in the Excel file.'
+            });
+
+            continue;
+          }
+
+          if (isbn) {
+            processedIsbns.add(isbn);
+          }
+
+          const payload: NewBook = {
+            title,
+            author,
+            category,
+            isbn,
+            totalCopies,
+            availableCopies,
+            cover: '📚'
+          };
+
+          const existingBook = existingBooks.find(book => {
+
+            if (isbn && book.isbn) {
+              return book.isbn.trim() === isbn;
+            }
+
+            return (
+              book.title.trim().toLowerCase() ===
+                title.toLowerCase() &&
+              (book.author || '').trim().toLowerCase() ===
+                author.toLowerCase()
+            );
+
+          });
+
+          if (existingBook) {
+
+            await firstValueFrom(
+              this.bookApi.updateBook(
+                existingBook.id,
+                payload
+              ).pipe(timeout(15000))
+            );
 
             report.updated++;
 
-            this.books = this.books.map(book =>
-              book.id === savedBook.id ? savedBook : book
-            );
-
           } else {
 
+            await firstValueFrom(
+              this.bookApi.addBook(payload)
+                .pipe(timeout(15000))
+            );
+
             report.added++;
-
-            this.books = [savedBook, ...this.books];
-
           }
 
         } catch (error: any) {
@@ -1949,473 +2145,33 @@ export class LibrarianDashboard implements OnInit, OnDestroy {
           report.failed++;
 
           report.errors.push({
-
             row: excelRow,
-
             title,
-
             reason:
               error?.error?.message ||
               error?.message ||
-              'Database could not save this book.'
-
+              'Unable to import this book.'
           });
-
         }
-
       }
-
-      this.showMessage('Refreshing books from database...');
-
-      this.books = await firstValueFrom(
-        this.bookApi.getBooks().pipe(timeout(15000))
-      );
 
       this.importReport = report;
 
       this.showMessage(
-        `Excel import complete: ${report.added} added, ${report.updated} updated, ${report.skipped} skipped, ${report.failed} failed.`,
-        report.skipped > 0 || report.failed > 0
-          ? 'error'
-          : 'success'
+        `Book import completed. Added: ${report.added}, Updated: ${report.updated}, Skipped: ${report.skipped}, Failed: ${report.failed}.`
       );
 
-      console.log('Book Excel import report:', report);
+      this.refreshBooks();
 
     } catch (error: any) {
 
-      console.error('Book Excel import error:', error);
+      console.error('Book Excel import failed:', error);
 
       this.showMessage(
-        error?.error?.message ||
         error?.message ||
-        'Excel import failed. Check the browser Console for the exact error.',
+        'Unable to import books from Excel.',
         'error'
       );
-
-    } finally {
-
-      this.importing = false;
-
-      input.value = '';
-
-    }
-
-  }
-
-  // ======================================
-  // STUDENT EXCEL IMPORT
-  // ======================================
-
-  async importStudentsExcel(event: Event): Promise<void> {
-
-    const input = event.target as HTMLInputElement;
-
-    const file = input.files?.[0];
-
-    if (!file || this.importing) return;
-
-    if (!file.name.toLowerCase().endsWith('.xlsx')) {
-
-      this.showMessage(
-        'Please select an .xlsx Excel file.',
-        'error'
-      );
-
-      input.value = '';
-
-      return;
-
-    }
-
-    if (file.size > 5 * 1024 * 1024) {
-
-      this.showMessage(
-        'Excel file must be smaller than 5 MB.',
-        'error'
-      );
-
-      input.value = '';
-
-      return;
-
-    }
-
-    this.importing = true;
-
-    this.studentImportReport = null;
-
-    const localErrors: StudentImportRowError[] = [];
-
-    const studentsToImport: NewStudent[] = [];
-
-    let totalRows = 0;
-
-    try {
-
-      this.showMessage('Reading student Excel file...');
-
-      const rows = await this.readExcel(file);
-
-      if (rows.length < 2) {
-
-        this.showMessage(
-          'Excel file has no student records.',
-          'error'
-        );
-
-        return;
-
-      }
-
-      const headers = rows[0].map(value =>
-        this.normalizeHeader(value)
-      );
-
-      console.log('Student Excel headers:', headers);
-
-      const nameIndex = this.findExcelColumn(headers, [
-        'student name',
-        'studentname',
-        'name',
-        'full name',
-        'student',
-        'name of student'
-      ]);
-
-      const mobileIndex = this.findExcelColumn(headers, [
-        'mobile number',
-        'mobilenumber',
-        'mobile',
-        'mobile no',
-        'mobileno',
-        'phone',
-        'phone number',
-        'contact number'
-      ]);
-
-      const emailIndex = this.findExcelColumn(headers, [
-        'email',
-        'email address',
-        'e mail'
-      ]);
-
-      const departmentIndex = this.findExcelColumn(headers, [
-        'department',
-        'department name',
-        'branch',
-        'course'
-      ]);
-
-      const classIndex = this.findExcelColumn(headers, [
-        'class',
-        'student class',
-        'studentclass',
-        'year',
-        'standard',
-        'semester'
-      ]);
-
-      console.log('Detected student Excel columns:', {
-        nameIndex,
-        mobileIndex,
-        emailIndex,
-        departmentIndex,
-        classIndex
-      });
-
-      if (nameIndex < 0) {
-
-        this.showMessage(
-          'Student Name column is compulsory. Supported headers: Student Name, studentName, Name of Student.',
-          'error'
-        );
-
-        return;
-
-      }
-
-      if (mobileIndex < 0) {
-
-        this.showMessage(
-          'Mobile Number column is compulsory. Supported headers: Mobile Number, mobileNumber, Mobile No.',
-          'error'
-        );
-
-        return;
-
-      }
-
-      const dataRows = rows
-        .map((row, index) => ({
-          row,
-          excelRow: index + 1
-        }))
-        .slice(1)
-        .filter(item =>
-          item.row.some(value =>
-            String(value ?? '').trim() !== ''
-          )
-        );
-
-      totalRows = dataRows.length;
-
-      if (dataRows.length === 0) {
-
-        this.showMessage(
-          'No student records found below the header row.',
-          'error'
-        );
-
-        return;
-
-      }
-
-      const uploadedMobiles = new Set<string>();
-
-      for (const item of dataRows) {
-
-        const row = item.row;
-
-        const excelRow = item.excelRow;
-
-        const studentName = this.cell(row, nameIndex);
-
-        const rawMobile = this.cell(row, mobileIndex)
-          .replace(/[\s-]/g, '');
-
-        const email = this.cell(row, emailIndex).toLowerCase();
-
-        const department = this.cell(row, departmentIndex);
-
-        const studentClass = this.cell(row, classIndex);
-
-        if (!studentName) {
-
-          localErrors.push({
-
-            row: excelRow,
-
-            message: 'Student name is missing.'
-
-          });
-
-          continue;
-
-        }
-
-        if (!rawMobile) {
-
-          localErrors.push({
-
-            row: excelRow,
-
-            message: 'Mobile number is missing.'
-
-          });
-
-          continue;
-
-        }
-
-        if (!/^\d{10}$/.test(rawMobile)) {
-
-          localErrors.push({
-
-            row: excelRow,
-
-            message: 'Mobile number must contain exactly 10 digits.'
-
-          });
-
-          continue;
-
-        }
-
-        if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-
-          localErrors.push({
-
-            row: excelRow,
-
-            message: 'Invalid email address.'
-
-          });
-
-          continue;
-
-        }
-
-        if (uploadedMobiles.has(rawMobile)) {
-
-          localErrors.push({
-
-            row: excelRow,
-
-            message: 'Duplicate mobile number found in this Excel file.'
-
-          });
-
-          continue;
-
-        }
-
-        uploadedMobiles.add(rawMobile);
-
-        studentsToImport.push({
-
-          studentName,
-
-          mobileNumber: rawMobile,
-
-          email,
-
-          department,
-
-          studentClass
-
-        });
-
-      }
-
-      if (studentsToImport.length === 0) {
-
-        this.studentImportReport = {
-
-          total: totalRows,
-
-          added: 0,
-
-          updated: 0,
-
-          skipped: localErrors.length,
-
-          failed: 0,
-
-          errors: localErrors
-
-        };
-
-        this.showMessage(
-          `No valid student rows found. ${localErrors.length} rows skipped. Check the import report.`,
-          'error'
-        );
-
-        return;
-
-      }
-
-      console.log(
-        'Sending student records to backend:',
-        studentsToImport.length
-      );
-
-      this.showMessage(
-        `Uploading ${studentsToImport.length} student records to database...`
-      );
-
-      const response: any = await firstValueFrom(
-        this.studentApi
-          .importStudents(studentsToImport)
-          .pipe(timeout(60000))
-      );
-
-      console.log('Student bulk import API response:', response);
-
-      if (response?.success === false) {
-
-        throw new Error(
-          response?.message || 'Backend rejected the student import.'
-        );
-
-      }
-
-      const result = response?.results ?? response;
-
-      const backendErrors: StudentImportRowError[] =
-        Array.isArray(result?.errors)
-          ? result.errors.map((error: any) => ({
-
-              row: Number(error.row || 0),
-
-              message: String(error.message || 'Import error')
-
-            }))
-          : [];
-
-      const added = Number(result?.added || 0);
-
-      const updated = Number(result?.updated || 0);
-
-      const backendSkipped = Number(result?.skipped || 0);
-
-      const failed = Number(result?.failed || 0);
-
-      const skipped = localErrors.length + backendSkipped;
-
-      this.studentImportReport = {
-
-        total: totalRows,
-
-        added,
-
-        updated,
-
-        skipped,
-
-        failed,
-
-        errors: [...localErrors, ...backendErrors]
-
-      };
-
-      this.showMessage(
-        `Student Excel import complete: ${added} added, ${updated} updated, ${skipped} skipped, ${failed} failed.`,
-        skipped > 0 || failed > 0 ? 'error' : 'success'
-      );
-
-      console.log(
-        'Student Excel import report:',
-        this.studentImportReport
-      );
-
-      this.refreshStudents();
-
-    } catch (error: any) {
-
-      console.error('Student Excel import error:', error);
-
-      const errorMessage =
-        error?.error?.message ||
-        error?.message ||
-        'Student Excel import failed. Check the browser Console for details.';
-
-      this.showMessage(errorMessage, 'error');
-
-      this.studentImportReport = {
-
-        total: totalRows,
-
-        added: 0,
-
-        updated: 0,
-
-        skipped: localErrors.length,
-
-        failed: Math.max(
-          0,
-          totalRows - localErrors.length
-        ),
-
-        errors: [
-          ...localErrors,
-          {
-            row: 0,
-            message: errorMessage
-          }
-        ]
-
-      };
 
     } finally {
 
@@ -2424,61 +2180,438 @@ export class LibrarianDashboard implements OnInit, OnDestroy {
       input.value = '';
 
       this.cdr.detectChanges();
-
     }
-
   }
 
-  // ======================================
-  // BOOK REQUESTS
-  // ======================================
+  // ==========================================
+  // IMPORT STUDENTS FROM EXCEL
+  // ==========================================
+
+  async importStudentsExcel(event: Event): Promise<void> {
+
+    const input = event.target as HTMLInputElement;
+
+    const file = input.files?.[0];
+
+    if (!file) {
+      return;
+    }
+
+    this.studentImportReport = null;
+
+    if (!file.name.toLowerCase().endsWith('.xlsx')) {
+
+      this.showMessage(
+        'Please upload an Excel .xlsx file.',
+        'error'
+      );
+
+      input.value = '';
+
+      return;
+    }
+
+    if (file.size > 5 * 1024 * 1024) {
+
+      this.showMessage(
+        'Excel file size must not exceed 5 MB.',
+        'error'
+      );
+
+      input.value = '';
+
+      return;
+    }
+
+    if (this.importing) {
+      input.value = '';
+      return;
+    }
+
+    this.importing = true;
+
+    const report: StudentImportReport = {
+      total: 0,
+      added: 0,
+      updated: 0,
+      skipped: 0,
+      failed: 0,
+      errors: []
+    };
+
+    try {
+
+      const rows = await this.readExcel(file);
+
+      if (rows.length < 2) {
+
+        throw new Error(
+          'The Excel file does not contain student records.'
+        );
+      }
+
+      const headers = rows[0];
+
+      const nameIndex = this.findExcelColumn(
+        headers,
+        ['student name', 'studentName', 'name']
+      );
+
+      const mobileIndex = this.findExcelColumn(
+        headers,
+        ['mobile number', 'mobileNumber', 'mobile', 'phone']
+      );
+
+      const emailIndex = this.findExcelColumn(
+        headers,
+        ['email', 'email address']
+      );
+
+      const departmentIndex = this.findExcelColumn(
+        headers,
+        ['department', 'branch']
+      );
+
+      const classIndex = this.findExcelColumn(
+        headers,
+        ['class', 'student class', 'year']
+      );
+
+      if (nameIndex < 0 || mobileIndex < 0) {
+
+        throw new Error(
+          'Student Name and Mobile Number columns are required.'
+        );
+      }
+
+      report.total = rows.length - 1;
+
+      const studentsToImport: Partial<NewStudent>[] = [];
+
+      const processedMobiles = new Set<string>();
+
+      for (let index = 1; index < rows.length; index++) {
+
+        const row = rows[index];
+
+        const excelRow = index + 1;
+
+        const studentName = this.cell(row, nameIndex);
+
+        const mobileNumber = this.cell(row, mobileIndex);
+
+        const email = this.cell(row, emailIndex);
+
+        const department = this.cell(
+          row,
+          departmentIndex
+        );
+
+        const studentClass = this.cell(
+          row,
+          classIndex
+        );
+
+        if (!studentName) {
+
+          report.skipped++;
+
+          report.errors.push({
+            row: excelRow,
+            message: 'Student name is required.'
+          });
+
+          continue;
+        }
+
+        if (!/^\d{10}$/.test(mobileNumber)) {
+
+          report.skipped++;
+
+          report.errors.push({
+            row: excelRow,
+            message: 'Invalid 10-digit mobile number.'
+          });
+
+          continue;
+        }
+
+        if (
+          email &&
+          !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
+        ) {
+
+          report.skipped++;
+
+          report.errors.push({
+            row: excelRow,
+            message: 'Invalid email address.'
+          });
+
+          continue;
+        }
+
+        if (processedMobiles.has(mobileNumber)) {
+
+          report.skipped++;
+
+          report.errors.push({
+            row: excelRow,
+            message: 'Duplicate mobile number in Excel file.'
+          });
+
+          continue;
+        }
+
+        processedMobiles.add(mobileNumber);
+
+        studentsToImport.push({
+          studentName,
+          mobileNumber,
+          email,
+          department,
+          studentClass
+        });
+      }
+
+      if (studentsToImport.length > 0) {
+
+        const response = await firstValueFrom(
+          this.studentApi.importStudents(
+            studentsToImport
+          ).pipe(timeout(60000))
+        );
+
+        const result = response.results;
+
+        report.added = result.added;
+
+        report.updated = result.updated;
+
+        report.failed = result.failed;
+
+        report.skipped += result.skipped;
+
+        report.errors.push(
+          ...result.errors.map(error => ({
+            row: error.row,
+            message: error.message
+          }))
+        );
+      }
+
+      this.studentImportReport = report;
+
+      this.showMessage(
+        `Student import completed. Added: ${report.added}, Updated: ${report.updated}, Skipped: ${report.skipped}, Failed: ${report.failed}.`
+      );
+
+      this.refreshStudents();
+
+    } catch (error: any) {
+
+      console.error(
+        'Student Excel import failed:',
+        error
+      );
+
+      this.showMessage(
+        error?.error?.message ||
+        error?.message ||
+        'Unable to import students from Excel.',
+        'error'
+      );
+
+    } finally {
+
+      this.importing = false;
+
+      input.value = '';
+
+      this.cdr.detectChanges();
+    }
+  }
+
+  // ==========================================
+  // APPROVE BOOK REQUEST
+  // ==========================================
 
   approveRequest(id: number): void {
 
-    this.libraryService.approveRequest(id);
+    this.bookApi.approveBookRequest(id)
+      .pipe(timeout(15000))
+      .subscribe({
 
-    this.refreshRequests();
+        next: response => {
 
-    // Remove approved request from unread notifications.
-    this.unreadRequestIds = this.unreadRequestIds.filter(
-      requestId => requestId !== Number(id)
-    );
+          this.unreadRequestIds =
+            this.unreadRequestIds.filter(
+              requestId => requestId !== id
+            );
 
-    this.saveUnreadRequestNotifications();
+          this.saveUnreadRequestNotifications();
 
-    this.showMessage('Book request approved and issued.');
+          if (this.latestRequestPopup?.id === id) {
+            this.latestRequestPopup = null;
+          }
 
+          this.showMessage(
+            response?.message ||
+            'Book request approved successfully.'
+          );
+
+          this.refreshBooks();
+
+          this.refreshRequests(false);
+        },
+
+        error: error => {
+
+          console.error(
+            'Book request approval failed:',
+            error
+          );
+
+          this.showMessage(
+            error?.error?.message ||
+            'Unable to approve book request.',
+            'error'
+          );
+        }
+
+      });
   }
+
+  // ==========================================
+  // REJECT BOOK REQUEST
+  // ==========================================
 
   rejectRequest(id: number): void {
 
-    this.libraryService.rejectRequest(id);
+    this.bookApi.rejectBookRequest(id)
+      .pipe(timeout(15000))
+      .subscribe({
 
-    this.refreshRequests();
+        next: response => {
 
-    // Remove rejected request from unread notifications.
-    this.unreadRequestIds = this.unreadRequestIds.filter(
-      requestId => requestId !== Number(id)
-    );
+          this.unreadRequestIds =
+            this.unreadRequestIds.filter(
+              requestId => requestId !== id
+            );
 
-    this.saveUnreadRequestNotifications();
+          this.saveUnreadRequestNotifications();
 
-    this.showMessage('Book request rejected.');
+          if (this.latestRequestPopup?.id === id) {
+            this.latestRequestPopup = null;
+          }
 
+          this.showMessage(
+            response?.message ||
+            'Book request rejected successfully.'
+          );
+
+          this.refreshRequests(false);
+        },
+
+        error: error => {
+
+          console.error(
+            'Book request rejection failed:',
+            error
+          );
+
+          this.showMessage(
+            error?.error?.message ||
+            'Unable to reject book request.',
+            'error'
+          );
+        }
+
+      });
   }
 
-  // ======================================
-  // BOOK RETURNS
-  // ======================================
+  // ==========================================
+  // APPROVE BOOK RETURN
+  // ==========================================
 
-  approveReturn(id: number): void {
+  // ==========================================
+// APPROVE BOOK RETURN
+// ==========================================
 
-    this.libraryService.approveReturn(id);
+approveReturn(id: number): void {
 
-    this.refreshAll();
+  this.bookApi.approveBookReturn(id)
+    .pipe(timeout(15000))
+    .subscribe({
 
-    this.showMessage('Book return confirmed successfully.');
+      next: response => {
 
+        this.showMessage(
+          'Book return approved successfully.'
+        );
+
+        // Refresh available book quantities
+        this.refreshBooks();
+
+        // Refresh issued and return-requested books
+        this.refreshIssuedBooksForBadges();
+
+      },
+
+      error: error => {
+
+        console.error(
+          'Book return approval failed:',
+          error
+        );
+
+        this.showMessage(
+          error?.error?.message ||
+          'Unable to approve book return.',
+          'error'
+        );
+      }
+
+    });
+}
+
+  // ==========================================
+  // LOGOUT
+  // ==========================================
+
+  logout(): void {
+
+    this.authService.librarianLogout();
+
+    this.router.navigate([
+      '/librarian/login'
+    ]);
   }
 
+  // ==========================================
+  // DISPLAY MESSAGE
+  // ==========================================
+
+  showMessage(
+    message: string,
+    type: 'success' | 'error' = 'success'
+  ): void {
+
+    this.message = message;
+
+    this.messageType = type;
+
+    this.cdr.detectChanges();
+  }
+getSidebarNotificationCount(item: string): number {
+  if (item === 'Book Requests') {
+    return this.unreadRequestIds.length;
+  }
+
+  if (item === 'Return Books') {
+    return this.unreadReturnRequestIds.length;
+  }
+
+  return 0;
+}
 }

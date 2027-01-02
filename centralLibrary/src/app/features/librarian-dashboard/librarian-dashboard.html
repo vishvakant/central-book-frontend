@@ -23,11 +23,14 @@
 
         {{ item }}
 
+        <!-- BOOK REQUEST PENDING COUNT -->
         <span
           class="menu-notification-count"
-          *ngIf="item === 'Book Requests' && unreadRequestCount > 0">
+          *ngIf="item === 'Book Requests' && getSidebarNotificationCount(item) > 0">
 
-          {{ unreadRequestCount }}
+          {{ getSidebarNotificationCount(item) > 99
+              ? '99+'
+              : getSidebarNotificationCount(item) }}
 
         </span>
 
@@ -101,6 +104,37 @@
               <div
                 class="notification-item"
                 *ngFor="let request of requests">
+                <!-- RETURN REQUEST NOTIFICATIONS -->
+<div
+  class="notification-item"
+  *ngFor="let item of returnRequests">
+
+  <div class="notification-item-icon">📥</div>
+
+  <div class="notification-item-content">
+
+    <strong>Book Return Request</strong>
+
+    <p>
+      {{ item.studentName }} requested to return
+      {{ item.bookTitle }}.
+    </p>
+
+    <span
+      class="notification-unread"
+      *ngIf="unreadReturnRequestIds.includes(item.id)">
+
+      New
+
+    </span>
+
+    <span class="notification-status">
+      Return Requested
+    </span>
+
+  </div>
+
+</div>
 
                 <div class="notification-item-icon">📚</div>
 
@@ -138,17 +172,22 @@
               </div>
 
               <div
-                class="notification-empty"
-                *ngIf="requests.length === 0">
+  class="notification-empty"
+  *ngIf="requests.length === 0 && returnRequests.length === 0">
 
-                No book requests available.
+  No notifications available.
 
-              </div>
-
+</div>
             </div>
 
             <div class="notification-dropdown-footer">
+<button
+  type="button"
+  (click)="openReturnRequests()">
 
+  View Return Requests →
+
+</button>
               <button
                 type="button"
                 (click)="openBookRequests()">
@@ -251,12 +290,64 @@
 
       </button>
 
+    </div><!-- NEW BOOK RETURN REQUEST POPUP -->
+<div
+  class="new-request-popup"
+  *ngIf="latestReturnRequestPopup as request">
+
+  <div class="new-request-popup-icon">
+    🔔
+  </div>
+
+  <div class="new-request-popup-content">
+
+    <strong>New Book Return Request Received!</strong>
+
+    <p>
+      {{ request.studentName }} requested to return
+      <b>{{ request.bookTitle }}</b>.
+    </p>
+
+    <small>
+      Mobile: {{ request.mobileNumber }}
+    </small>
+
+    <div class="new-request-popup-actions">
+
+      <button
+        type="button"
+        class="popup-view-btn"
+        (click)="openReturnRequests()">
+
+        View Return Request
+
+      </button>
+
+      <button
+        type="button"
+        class="popup-dismiss-btn"
+        (click)="closeReturnRequestPopup()">
+
+        Dismiss
+
+      </button>
+
     </div>
 
-    <!-- ====================================== -->
-    <!-- DASHBOARD HOME -->
-    <!-- ====================================== -->
+  </div>
 
+  <button
+    type="button"
+    class="popup-close"
+    (click)="closeReturnRequestPopup()">
+
+    ×
+
+  </button>
+
+</div>
+
+    <!-- DASHBOARD HOME -->
     <section *ngIf="activePage === 'Dashboard'">
 
       <div class="welcome-banner">
@@ -551,10 +642,7 @@
 
     </section>
 
-    <!-- ====================================== -->
     <!-- MANAGE BOOKS -->
-    <!-- ====================================== -->
-
     <section
       *ngIf="activePage === 'Manage Books'"
       class="content-card">
@@ -856,10 +944,7 @@
 
     </section>
 
-    <!-- ====================================== -->
     <!-- MANAGE STUDENTS -->
-    <!-- ====================================== -->
-
     <section
       *ngIf="activePage === 'Manage Students'"
       class="content-card">
@@ -1143,10 +1228,7 @@
 
     </section>
 
-    <!-- ====================================== -->
     <!-- FACE REGISTRATION APPROVALS -->
-    <!-- ====================================== -->
-
     <section
       *ngIf="activePage === 'Face Registration Approvals'"
       class="content-card">
@@ -1226,13 +1308,9 @@
             <tr *ngFor="let student of pendingFaceRegistrations">
 
               <td>{{ student.studentName }}</td>
-
               <td>{{ student.mobileNumber }}</td>
-
               <td>{{ student.email || '-' }}</td>
-
               <td>{{ student.department || '-' }}</td>
-
               <td>{{ student.studentClass || '-' }}</td>
 
               <td>
@@ -1293,10 +1371,7 @@
 
     </section>
 
-    <!-- ====================================== -->
     <!-- BOOK REQUESTS -->
-    <!-- ====================================== -->
-
     <section
       *ngIf="activePage === 'Book Requests'"
       class="content-card">
@@ -1402,10 +1477,7 @@
 
     </section>
 
-    <!-- ====================================== -->
     <!-- ISSUE BOOKS -->
-    <!-- ====================================== -->
-
     <section
       *ngIf="activePage === 'Issue Books'"
       class="content-card">
@@ -1483,10 +1555,7 @@
 
     </section>
 
-    <!-- ====================================== -->
     <!-- RETURN BOOKS -->
-    <!-- ====================================== -->
-
     <section
       *ngIf="activePage === 'Return Books'"
       class="content-card">
@@ -1559,10 +1628,7 @@
 
     </section>
 
-    <!-- ====================================== -->
     <!-- OVERDUE BOOKS -->
-    <!-- ====================================== -->
-
     <section
       *ngIf="activePage === 'Overdue Books'"
       class="content-card">
@@ -1626,10 +1692,7 @@
 
     </section>
 
-    <!-- ====================================== -->
     <!-- STUDENT HISTORY -->
-    <!-- ====================================== -->
-
     <section
       *ngIf="activePage === 'Student History'"
       class="content-card">
@@ -1698,10 +1761,7 @@
 
     </section>
 
-    <!-- ====================================== -->
     <!-- REPORTS -->
-    <!-- ====================================== -->
-
     <section
       *ngIf="activePage === 'Reports'"
       class="content-card">
@@ -1762,6 +1822,7 @@
 
       </div>
 
+      
     </section>
 
   </main>
