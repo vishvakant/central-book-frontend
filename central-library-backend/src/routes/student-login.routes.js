@@ -58,9 +58,15 @@ const upload = multer({
   }
 });
 
+// ======================================
+// HANDLE FACE IMAGE UPLOAD
+// ======================================
+
 const handleFaceUpload = (req, res, next) => {
   upload.single('image')(req, res, (error) => {
-    if (!error) return next();
+    if (!error) {
+      return next();
+    }
 
     return res.status(400).json({
       success: false,
@@ -79,6 +85,10 @@ router.post(
   handleFaceUpload,
   async (req, res) => {
     try {
+      // ======================================
+      // CHECK UPLOADED IMAGE
+      // ======================================
+
       if (!req.file || !req.file.buffer) {
         return res.status(400).json({
           success: false,
@@ -86,7 +96,10 @@ router.post(
         });
       }
 
-      // Extract live face embedding.
+      // ======================================
+      // EXTRACT LIVE FACE EMBEDDING
+      // ======================================
+
       const liveEmbedding = await extractFaceEmbedding(
         req.file.buffer,
         req.file.originalname || 'student-login.jpg'
@@ -99,7 +112,10 @@ router.post(
         });
       }
 
-      // Fetch approved and active students only.
+      // ======================================
+      // FETCH APPROVED AND ACTIVE STUDENTS
+      // ======================================
+
       const students = await prisma.student.findMany({
         where: {
           isActive: true,
@@ -115,6 +131,11 @@ router.post(
           mobileNumber: true,
           department: true,
           studentClass: true,
+
+          // Registered student profile photo
+          photo: true,
+
+          // Encrypted face descriptor
           faceDescriptor: true
         }
       });
@@ -126,11 +147,15 @@ router.post(
         });
       }
 
+      // ======================================
+      // FACE MATCHING
+      // ======================================
+
       const matches = [];
 
-      // Compare live face with registered faces.
       for (const student of students) {
         try {
+          // Decrypt registered face descriptor
           const decryptedDescriptor = decryptFaceDescriptor(
             student.faceDescriptor
           );
@@ -143,11 +168,13 @@ router.post(
             continue;
           }
 
+          // Calculate face similarity
           const similarity = calculateCosineSimilarity(
             liveEmbedding,
             registeredEmbedding
           );
 
+          // Check face match
           if (isFaceMatch(similarity)) {
             matches.push({
               student,
@@ -163,7 +190,10 @@ router.post(
         }
       }
 
-      // No matching student.
+      // ======================================
+      // NO MATCH FOUND
+      // ======================================
+
       if (matches.length === 0) {
         return res.status(401).json({
           success: false,
@@ -171,7 +201,10 @@ router.post(
         });
       }
 
-      // Fail closed if more than one student passes the threshold.
+      // ======================================
+      // AMBIGUOUS FACE MATCH
+      // ======================================
+
       if (matches.length > 1) {
         return res.status(409).json({
           success: false,
@@ -179,15 +212,27 @@ router.post(
         });
       }
 
+      // ======================================
+      // GET MATCHED STUDENT
+      // ======================================
+
       const matchedStudent = matches[0].student;
 
-      // Generate student JWT.
+      // ======================================
+      // GENERATE STUDENT JWT
+      // ======================================
+
       const token = generateStudentToken(matchedStudent);
+
+      // ======================================
+      // SUCCESS RESPONSE
+      // ======================================
 
       return res.status(200).json({
         success: true,
         message: 'Student face login successful.',
         token,
+
         student: {
           id: matchedStudent.id,
           studentName: matchedStudent.studentName,
@@ -195,6 +240,10 @@ router.post(
           mobileNumber: matchedStudent.mobileNumber,
           department: matchedStudent.department,
           studentClass: matchedStudent.studentClass,
+
+          // Registered profile photo URL
+          photo: matchedStudent.photo || null,
+
           role: 'STUDENT'
         }
       });

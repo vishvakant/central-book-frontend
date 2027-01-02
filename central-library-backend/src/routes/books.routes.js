@@ -37,6 +37,11 @@ const parseCopies = (value, defaultValue = 0) => {
     : null;
 };
 
+const parseId = (value) => {
+  const id = Number(value);
+  return Number.isSafeInteger(id) && id > 0 ? id : null;
+};
+
 // Find existing book using ISBN first.
 // If ISBN is unavailable, use title + author.
 // If ISBN is supplied but no ISBN match exists,
@@ -258,8 +263,6 @@ router.post('/bulk-import', async (req, res) => {
           continue;
         }
 
-        // Detect duplicates inside the uploaded file.
-
         const normalizedIsbn = isbn
           ? isbn.replace(/[\s-]/g, '').toLowerCase()
           : null;
@@ -295,8 +298,6 @@ router.post('/bulk-import', async (req, res) => {
 
         seenTitleAuthors.add(titleAuthorKey);
 
-        // Validate copies.
-
         const totalCopies = parseCopies(row.totalCopies, 0);
 
         const availableCopies = parseCopies(
@@ -319,8 +320,6 @@ router.post('/bulk-import', async (req, res) => {
           continue;
         }
 
-        // Find existing book.
-
         const existingBook = await findExistingBook({
           title,
           author,
@@ -328,10 +327,6 @@ router.post('/bulk-import', async (req, res) => {
         });
 
         if (existingBook) {
-          // Preserve already-issued copies.
-          // Importing the same Excel must not make issued
-          // books appear available again.
-
           const issuedCopies =
             existingBook.totalCopies -
             existingBook.availableCopies;
@@ -364,7 +359,6 @@ router.post('/bulk-import', async (req, res) => {
               cleanString(row.description) ?? existingBook.description
           };
 
-          // Do not erase an existing ISBN if Excel has no ISBN.
           if (isbn) {
             updateData.isbn = isbn;
           }
@@ -427,14 +421,291 @@ router.post('/bulk-import', async (req, res) => {
 });
 
 // ======================================
+// LIBRARIAN: GET ALL STUDENT BOOK REQUESTS
+// ======================================
+
+router.get('/requests', async (req, res) => {
+  try {
+    const requests = await prisma.bookRequest.findMany({
+      include: {
+        student: true,
+        book: true
+      },
+      orderBy: [
+        {
+          requestDate: 'desc'
+        },
+        {
+          id: 'desc'
+        }
+      ]
+    });
+
+    return res.status(200).json({
+      success: true,
+      count: requests.length,
+      requests
+    });
+  } catch (error) {
+    console.error('Get librarian book requests error:', error);
+
+    return res.status(500).json({
+      success: false,
+      message: 'Unable to retrieve student book requests'
+    });
+  }
+});
+
+// ======================================
+// LIBRARIAN: APPROVE AND ISSUE BOOK
+// Return period: 10 days
+// ======================================
+
+router.post('/requests/:id/approve', async (req, res) => {
+  try {
+    const requestId = parseId(req.params.id);
+
+    if (!requestId) {
+      return res.status(400).json({
+        success: false,
+        message: 'Invalid request ID'
+      });
+    }
+
+    const result = await prisma.$transaction(async (tx) => {
+      const request = await tx.bookRequest.findUnique({
+        where: {
+          id: requestId
+        },
+        include: {
+          student: true,
+          book: true
+        }
+      });
+
+      if (!request) {
+        const error = new Error('Book request not found');
+        error.statusCode = 404;
+        throw error;
+      }
+
+      if (request.status !== 'PENDING') {
+        const error = new Error(
+          'This book request has already been processed'
+        );
+        error.statusCode = 409;
+        throw error;
+      }
+
+      if (!request.student || !request.student.isActive) {
+        const error = new Error(
+          'Student account is inactive or unavailable'
+        );
+        error.statusCode = 409;
+        throw error;
+      }
+
+      // Atomically reserve one available copy.
+      const stockUpdate = await tx.book.updateMany({
+        where: {
+          id: request.bookId,
+          availableCopies: {
+            gt: 0
+          }
+        },
+        data: {
+          availableCopies: {
+            decrement: 1
+          }
+        }
+      });
+
+      if (stockUpdate.count !== 1) {
+        const error = new Error(
+          'No available copies of this book'
+        );
+        error.statusCode = 409;
+        throw error;
+      }
+
+      const issueDate = new Date();
+      const dueDate = new Date(issueDate);
+
+      dueDate.setDate(dueDate.getDate() + 10);
+
+      const issuedBook = await tx.issuedBook.create({
+        data: {
+          studentId: request.studentId,
+          bookId: request.bookId,
+          issueDate,
+          dueDate,
+          status: 'ISSUED'
+        },
+        include: {
+          student: true,
+          book: true
+        }
+      });
+
+      const updatedRequest = await tx.bookRequest.update({
+        where: {
+          id: requestId
+        },
+        data: {
+          status: 'ISSUED'
+        },
+        include: {
+          student: true,
+          book: true
+        }
+      });
+
+      await tx.libraryHistory.create({
+        data: {
+          studentId: request.studentId,
+          bookId: request.bookId,
+          action: 'ISSUED',
+          description:
+            `Book "${request.book.title}" issued. Due date: ${dueDate.toISOString()}`
+        }
+      });
+
+      await tx.notification.create({
+        data: {
+          studentId: request.studentId,
+          title: 'Book Request Approved',
+          message:
+            `"${request.book.title}" has been issued successfully. Please return it within 10 days.`,
+          type: 'REQUEST_UPDATE'
+        }
+      });
+
+      return {
+        request: updatedRequest,
+        issuedBook
+      };
+    });
+
+    return res.status(200).json({
+      success: true,
+      message: 'Book request approved and book issued successfully',
+      request: result.request,
+      issuedBook: result.issuedBook
+    });
+  } catch (error) {
+    if (error.statusCode) {
+      return res.status(error.statusCode).json({
+        success: false,
+        message: error.message
+      });
+    }
+
+    console.error('Approve book request error:', error);
+
+    return res.status(500).json({
+      success: false,
+      message: 'Unable to approve book request'
+    });
+  }
+});
+
+// ======================================
+// LIBRARIAN: REJECT BOOK REQUEST
+// ======================================
+
+router.post('/requests/:id/reject', async (req, res) => {
+  try {
+    const requestId = parseId(req.params.id);
+
+    if (!requestId) {
+      return res.status(400).json({
+        success: false,
+        message: 'Invalid request ID'
+      });
+    }
+
+    const result = await prisma.$transaction(async (tx) => {
+      const request = await tx.bookRequest.findUnique({
+        where: {
+          id: requestId
+        },
+        include: {
+          student: true,
+          book: true
+        }
+      });
+
+      if (!request) {
+        const error = new Error('Book request not found');
+        error.statusCode = 404;
+        throw error;
+      }
+
+      if (request.status !== 'PENDING') {
+        const error = new Error(
+          'This book request has already been processed'
+        );
+        error.statusCode = 409;
+        throw error;
+      }
+
+      const updatedRequest = await tx.bookRequest.update({
+        where: {
+          id: requestId
+        },
+        data: {
+          status: 'REJECTED'
+        },
+        include: {
+          student: true,
+          book: true
+        }
+      });
+
+      await tx.notification.create({
+        data: {
+          studentId: request.studentId,
+          title: 'Book Request Rejected',
+          message:
+            `Your request for "${request.book.title}" was rejected by the librarian.`,
+          type: 'REQUEST_UPDATE'
+        }
+      });
+
+      return updatedRequest;
+    });
+
+    return res.status(200).json({
+      success: true,
+      message: 'Book request rejected successfully',
+      request: result
+    });
+  } catch (error) {
+    if (error.statusCode) {
+      return res.status(error.statusCode).json({
+        success: false,
+        message: error.message
+      });
+    }
+
+    console.error('Reject book request error:', error);
+
+    return res.status(500).json({
+      success: false,
+      message: 'Unable to reject book request'
+    });
+  }
+});
+
+// ======================================
 // UPDATE BOOK
 // ======================================
 
 router.put('/:id', async (req, res) => {
   try {
-    const id = Number(req.params.id);
+    const id = parseId(req.params.id);
 
-    if (!Number.isInteger(id) || id <= 0) {
+    if (!id) {
       return res.status(400).json({
         success: false,
         message: 'Invalid book ID'
@@ -554,9 +825,9 @@ router.put('/:id', async (req, res) => {
 
 router.delete('/:id', async (req, res) => {
   try {
-    const id = Number(req.params.id);
+    const id = parseId(req.params.id);
 
-    if (!Number.isInteger(id) || id <= 0) {
+    if (!id) {
       return res.status(400).json({
         success: false,
         message: 'Invalid book ID'
@@ -597,3 +868,162 @@ router.delete('/:id', async (req, res) => {
 });
 
 export default router;
+
+ // ======================================
+ // LIBRARIAN: GET ALL ISSUED BOOKS
+ // ======================================
+
+router.get('/issued-books', async (req, res) => {
+  try {
+    const issuedBooks = await prisma.issuedBook.findMany({
+      include: {
+        student: true,
+        book: true
+      },
+      orderBy: {
+        issueDate: 'desc'
+      }
+    });
+
+    return res.status(200).json({
+      success: true,
+      count: issuedBooks.length,
+      issuedBooks
+    });
+  } catch (error) {
+    console.error('Get librarian issued books error:', error);
+
+    return res.status(500).json({
+      success: false,
+      message: 'Unable to retrieve issued books'
+    });
+  }
+});
+
+// ======================================
+// LIBRARIAN: APPROVE BOOK RETURN
+// ======================================
+
+router.patch('/issued-books/:id/return-approve', async (req, res) => {
+  try {
+    const issuedBookId = parseId(req.params.id);
+
+    if (!issuedBookId) {
+      return res.status(400).json({
+        success: false,
+        message: 'Invalid issued book ID'
+      });
+    }
+
+    const result = await prisma.$transaction(async (tx) => {
+      const issuedBook = await tx.issuedBook.findUnique({
+        where: {
+          id: issuedBookId
+        },
+        include: {
+          student: true,
+          book: true
+        }
+      });
+
+      if (!issuedBook) {
+        const error = new Error('Issued book not found');
+        error.statusCode = 404;
+        throw error;
+      }
+
+      if (issuedBook.status !== 'RETURN_REQUESTED') {
+        const error = new Error(
+          'This book does not have a pending return request'
+        );
+        error.statusCode = 409;
+        throw error;
+      }
+
+      const now = new Date();
+
+      // Atomically update the issue status.
+      const updatedIssue = await tx.issuedBook.updateMany({
+        where: {
+          id: issuedBookId,
+          status: 'RETURN_REQUESTED'
+        },
+        data: {
+          status: 'RETURNED',
+          returnDate: now
+        }
+      });
+
+      if (updatedIssue.count !== 1) {
+        const error = new Error(
+          'This return request has already been processed'
+        );
+        error.statusCode = 409;
+        throw error;
+      }
+
+      // Restore one available book copy.
+      await tx.book.update({
+        where: {
+          id: issuedBook.bookId
+        },
+        data: {
+          availableCopies: {
+            increment: 1
+          }
+        }
+      });
+
+      await tx.libraryHistory.create({
+        data: {
+          studentId: issuedBook.studentId,
+          bookId: issuedBook.bookId,
+          action: 'RETURNED',
+          description:
+            `Book "${issuedBook.book.title}" returned successfully.`
+        }
+      });
+
+      await tx.notification.create({
+        data: {
+          studentId: issuedBook.studentId,
+          title: 'Book Return Approved',
+          message:
+            `Your return of "${issuedBook.book.title}" has been approved by the librarian.`,
+          type: 'RETURN_UPDATE'
+        }
+      });
+
+      return tx.issuedBook.findUnique({
+        where: {
+          id: issuedBookId
+        },
+        include: {
+          student: true,
+          book: true
+        }
+      });
+    });
+
+    return res.status(200).json({
+      success: true,
+      message: 'Book return approved successfully',
+      issuedBook: result
+    });
+
+  } catch (error) {
+    if (error.statusCode) {
+      return res.status(error.statusCode).json({
+        success: false,
+        message: error.message
+      });
+    }
+
+    console.error('Approve book return error:', error);
+
+    return res.status(500).json({
+      success: false,
+      message: 'Unable to approve book return'
+    });
+  }
+});

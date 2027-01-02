@@ -29,6 +29,12 @@ const normalizeMobile = (value) => {
   return mobile ? mobile.replace(/\s+/g, '') : null;
 };
 
+const getStudentId = (value) => {
+  const id = Number(value);
+
+  return Number.isInteger(id) && id > 0 ? id : null;
+};
+
 // ======================================
 // SAFE STUDENT RESPONSE
 // Never expose face descriptors.
@@ -163,6 +169,206 @@ router.get('/', async (req, res) => {
     return res.status(500).json({
       success: false,
       message: 'Unable to fetch students'
+    });
+  }
+});
+
+// ======================================
+// GET PENDING FACE REGISTRATIONS
+// ======================================
+
+router.get('/face-registrations/pending', async (req, res) => {
+  try {
+    const students = await prisma.student.findMany({
+      where: {
+        faceRegistrationStatus: 'PENDING',
+        pendingFaceDescriptor: {
+          not: null
+        }
+      },
+      select: studentSelect,
+      orderBy: {
+        createdAt: 'desc'
+      }
+    });
+
+    return res.status(200).json({
+      success: true,
+      message: 'Pending face registrations fetched successfully',
+      students
+    });
+
+  } catch (error) {
+    console.error('Get pending face registrations error:', error);
+
+    return res.status(500).json({
+      success: false,
+      message: 'Unable to fetch pending face registrations'
+    });
+  }
+});
+
+// ======================================
+// APPROVE FACE REGISTRATION
+// ======================================
+
+router.patch('/face-registrations/:id/approve', async (req, res) => {
+  try {
+    const id = getStudentId(req.params.id);
+
+    if (!id) {
+      return res.status(400).json({
+        success: false,
+        message: 'Invalid student ID'
+      });
+    }
+
+    const existingStudent = await prisma.student.findUnique({
+      where: { id },
+      select: {
+        id: true,
+        faceRegistrationStatus: true,
+        pendingFaceDescriptor: true
+      }
+    });
+
+    if (!existingStudent) {
+      return res.status(404).json({
+        success: false,
+        message: 'Student not found'
+      });
+    }
+
+    if (
+      existingStudent.faceRegistrationStatus !== 'PENDING' ||
+      !existingStudent.pendingFaceDescriptor
+    ) {
+      return res.status(409).json({
+        success: false,
+        message: 'No pending face registration is available for approval'
+      });
+    }
+
+    // Update only if the pending registration has not changed.
+    const result = await prisma.student.updateMany({
+      where: {
+        id,
+        faceRegistrationStatus: 'PENDING',
+        pendingFaceDescriptor: existingStudent.pendingFaceDescriptor
+      },
+      data: {
+        faceDescriptor: existingStudent.pendingFaceDescriptor,
+        pendingFaceDescriptor: null,
+        faceRegistrationStatus: 'APPROVED',
+        faceRegisteredAt: new Date()
+      }
+    });
+
+    if (result.count !== 1) {
+      return res.status(409).json({
+        success: false,
+        message: 'Registration was already processed. Please refresh the list.'
+      });
+    }
+
+    const student = await prisma.student.findUnique({
+      where: { id },
+      select: studentSelect
+    });
+
+    return res.status(200).json({
+      success: true,
+      message: 'Student face registration approved successfully',
+      student
+    });
+
+  } catch (error) {
+    console.error('Approve face registration error:', error);
+
+    return res.status(500).json({
+      success: false,
+      message: 'Unable to approve face registration'
+    });
+  }
+});
+
+// ======================================
+// REJECT FACE REGISTRATION
+// ======================================
+
+router.patch('/face-registrations/:id/reject', async (req, res) => {
+  try {
+    const id = getStudentId(req.params.id);
+
+    if (!id) {
+      return res.status(400).json({
+        success: false,
+        message: 'Invalid student ID'
+      });
+    }
+
+    const existingStudent = await prisma.student.findUnique({
+      where: { id },
+      select: {
+        id: true,
+        faceRegistrationStatus: true,
+        pendingFaceDescriptor: true
+      }
+    });
+
+    if (!existingStudent) {
+      return res.status(404).json({
+        success: false,
+        message: 'Student not found'
+      });
+    }
+
+    if (
+      existingStudent.faceRegistrationStatus !== 'PENDING' ||
+      !existingStudent.pendingFaceDescriptor
+    ) {
+      return res.status(409).json({
+        success: false,
+        message: 'No pending face registration is available for rejection'
+      });
+    }
+
+    const result = await prisma.student.updateMany({
+      where: {
+        id,
+        faceRegistrationStatus: 'PENDING',
+        pendingFaceDescriptor: existingStudent.pendingFaceDescriptor
+      },
+      data: {
+        pendingFaceDescriptor: null,
+        faceRegistrationStatus: 'REJECTED'
+      }
+    });
+
+    if (result.count !== 1) {
+      return res.status(409).json({
+        success: false,
+        message: 'Registration was already processed. Please refresh the list.'
+      });
+    }
+
+    const student = await prisma.student.findUnique({
+      where: { id },
+      select: studentSelect
+    });
+
+    return res.status(200).json({
+      success: true,
+      message: 'Student face registration rejected successfully',
+      student
+    });
+
+  } catch (error) {
+    console.error('Reject face registration error:', error);
+
+    return res.status(500).json({
+      success: false,
+      message: 'Unable to reject face registration'
     });
   }
 });
@@ -392,9 +598,9 @@ router.post('/', async (req, res) => {
 
 router.put('/:id', async (req, res) => {
   try {
-    const id = Number(req.params.id);
+    const id = getStudentId(req.params.id);
 
-    if (!Number.isInteger(id) || id <= 0) {
+    if (!id) {
       return res.status(400).json({
         success: false,
         message: 'Invalid student ID'
@@ -480,9 +686,9 @@ router.put('/:id', async (req, res) => {
 
 router.delete('/:id', async (req, res) => {
   try {
-    const id = Number(req.params.id);
+    const id = getStudentId(req.params.id);
 
-    if (!Number.isInteger(id) || id <= 0) {
+    if (!id) {
       return res.status(400).json({
         success: false,
         message: 'Invalid student ID'
